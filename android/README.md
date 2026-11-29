@@ -1,0 +1,50 @@
+# Handwriting to Text — reconstructed Android app
+
+A clean-room Kotlin project that rebuilds the released app (`com.handwritingtotext`,
+v0.1.0 build 23) from the field names, endpoints and database schema recovered in
+`../android-reference/`. The obfuscated decompiled code was **not** copied: every class
+here is written against the API and schema the released build used.
+
+## Status
+
+Implemented, matching the released app's data model:
+
+- the six JSON endpoints (`ocrScan`, `ocrStatus`, `batchScan`, `flipBookCreate`,
+  `pdfExport`, `verifyPurchase`) with their request/response models and field names;
+- the Room database `handwritingtotext` at schema version 5 with the four migrations
+  and both tables (`scans`, `folders`), including soft delete and restore;
+- OCR of a picked image: downscale, base64 JPEG, `ocrScan`, save the scan with word
+  and character counts;
+- Compose home screen: tier/usage card, image picker, recognised text, saved scans.
+
+Not implemented yet: camera capture, batch/flip-book screens, PDF export, purchase
+verification, sync/upload of folders, Hindi locale switching in the UI.
+
+## Building
+
+Requires JDK 17 and Android SDK 35 (Android Studio Ladybug or newer).
+
+```bash
+# The backend host cannot be recovered from the decompiled app, so pass it in:
+./gradlew assembleDebug -PapiBaseUrl=https://your-ocr-host/
+```
+
+Without `apiBaseUrl` the build still configures, but points at a placeholder host and
+the app shows a warning on the home screen.
+
+There is no `gradlew` wrapper checked in — it was never generated, because the machine
+that produced this project has no JDK or Gradle. Open the folder in Android Studio
+(it offers to create the wrapper) or run `gradle wrapper` once with a local Gradle
+installation.
+
+## Layout
+
+```
+app/src/main/java/com/handwritingtotext/aitricker/
+  HandwritingApp.kt, AppContainer.kt   application + manual dependency graph
+  core/network/                        Retrofit service, client, models
+  core/device/, core/image/            device UUID, image downscale + base64
+  data/db/                             Room entities, DAOs, database, migrations
+  data/repository/                     OCR pipeline and folder CRUD
+  ui/                                  MainActivity, HomeScreen, HomeViewModel
+```
