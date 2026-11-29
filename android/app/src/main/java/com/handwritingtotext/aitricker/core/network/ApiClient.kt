@@ -19,6 +19,7 @@ object ApiClient {
         }
 
         val client = OkHttpClient.Builder()
+            .addInterceptor(AppCheckInterceptor())
             .addInterceptor(logging)
             .connectTimeout(30, TimeUnit.SECONDS)
             // Recognising a page uploads a base64 image and waits for OCR.

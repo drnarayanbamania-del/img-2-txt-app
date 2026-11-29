@@ -11,11 +11,12 @@ Implemented, matching the released app's data model:
 
 - the six JSON endpoints (`ocrScan`, `ocrStatus`, `batchScan`, `flipBookCreate`,
   `pdfExport`, `verifyPurchase`) with their request/response models and field names;
-- the Room database `handwritingtotext` at schema version 5 with the four migrations
+- the Room database `handwriting_scans.db` at schema version 5 with the four migrations
   and both tables (`scans`, `folders`), including soft delete and restore;
 - OCR of a picked image: downscale, base64 JPEG, `ocrScan`, save the scan with word
   and character counts;
-- Compose home screen: tier/usage card, image picker, recognised text, saved scans.
+- Compose home screen: tier/usage card, image picker, recognised text, saved scans;
+- Firebase App Check (`X-Firebase-AppCheck`) so the real backend accepts requests.
 
 Not implemented yet: camera capture, batch/flip-book screens, PDF export, purchase
 verification, sync/upload of folders, Hindi locale switching in the UI.
@@ -38,6 +39,26 @@ Gradle 8.9 — the minimum for AGP 8.7.3. On Windows use `gradlew.bat assembleDe
 Note: the wrapper scripts and jar have never been executed here, because this machine
 has no JDK. The first real build needs JDK 17 and the Android SDK on `PATH` or via
 `local.properties` (`sdk.dir=...`).
+
+## App Check (required by the real backend)
+
+The released backend answers `403 {"success":false,"error":"Unauthorized"}` unless a
+request carries an `X-Firebase-AppCheck` token. `core/network/AppCheck.kt` installs the
+provider and `AppCheckInterceptor` adds the header.
+
+It stays inactive until a Firebase config exists:
+
+1. In the Firebase project that owns the backend, open **App Check → Apps** and register
+   the Android app `com.handwritingtotext` with the Play Integrity provider.
+2. Download `google-services.json` and place it at `app/google-services.json`. The Google
+   Services plugin is applied only when that file is present, so a checkout without it
+   still builds and simply sends no token.
+3. Release builds use Play Integrity. A **sideloaded debug** build cannot pass Play
+   Integrity, so it uses the App Check debug provider: run the app once and read the
+   debug secret from logcat (`adb logcat | grep -i "app check"`), then add it under
+   **App Check → Apps → Manage debug tokens**.
+
+Until the secret is allow-listed, OCR calls fail with the backend's `Unauthorized` error.
 
 ## Layout
 

@@ -5,6 +5,13 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// App Check needs a Firebase project config. Applying the plugin only when the file is
+// present keeps CI and fresh clones buildable without one.
+val hasGoogleServices = file("google-services.json").exists()
+if (hasGoogleServices) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 // The backend host cannot be recovered from the decompiled app, so it is a build
 // property: pass -PapiBaseUrl=https://your-host/ (or set it in local.properties
 // as apiBaseUrl=...). The placeholder below keeps the build configuration valid.
@@ -22,6 +29,7 @@ android {
         versionCode = 23
         versionName = "0.1.0"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+        buildConfigField("boolean", "HAS_GOOGLE_SERVICES", hasGoogleServices.toString())
     }
 
     buildFeatures {
@@ -88,6 +96,14 @@ dependencies {
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
     implementation("com.google.code.gson:gson:2.11.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
+
+    // App Check: the backend rejects requests without an X-Firebase-AppCheck token.
+    // Play Integrity attests real installs; the debug provider exists so a sideloaded
+    // debug APK can still obtain a token once its secret is allow-listed.
+    implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
+    implementation("com.google.firebase:firebase-appcheck-playintegrity")
+    implementation("com.google.firebase:firebase-appcheck-debug")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
