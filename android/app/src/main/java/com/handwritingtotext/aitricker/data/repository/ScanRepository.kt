@@ -22,6 +22,8 @@ class ScanRepository(
     private val scanDao: ScanDao,
     private val api: OcrApiService,
     private val deviceIds: DeviceIdStore,
+    /** Seam for tests: production always goes through [ImageEncoder]. */
+    private val encodeImage: suspend (Uri) -> String = { uri -> ImageEncoder.toBase64Jpeg(context, uri) },
 ) {
 
     fun observeScans(): Flow<List<ScanEntity>> = scanDao.observeActive()
@@ -43,7 +45,7 @@ class ScanRepository(
      * [OcrException] when the service reports a failure or returns no text.
      */
     suspend fun recognize(uri: Uri, language: String = "en"): ScanEntity = withContext(Dispatchers.IO) {
-        val imageBase64 = ImageEncoder.toBase64Jpeg(context, uri)
+        val imageBase64 = encodeImage(uri)
         val response = api.ocrScan(
             OcrRequest(
                 imageBase64 = imageBase64,
