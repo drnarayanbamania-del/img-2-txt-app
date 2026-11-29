@@ -40,6 +40,14 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
+      # Robolectric downloads its android-all jar at test time; without this cache every
+      # run refetches it and a single failed download fails every Robolectric test.
+      - name: Cache Robolectric android-all
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: robolectric-${{ runner.os }}-4.14.1-sdk34-v1
+
       - name: Cache Gradle
         uses: actions/cache@v4
         with:
@@ -55,4 +63,8 @@ jobs:
 
       - name: Debug unit tests
         if: always()
-        run: ./gradlew --no-daemon --console=plain --stacktrace testDebugUnitTest -PapiBaseUrl=https://ocr.example.com/
+        run: |
+          # Robolectric fetches android-all on first use; retry once so a single dropped
+          # download does not fail every Robolectric test in the run.
+          ./gradlew --no-daemon --console=plain --stacktrace testDebugUnitTest -PapiBaseUrl=https://ocr.example.com/ ||
+          ./gradlew --no-daemon --console=plain --stacktrace testDebugUnitTest -PapiBaseUrl=https://ocr.example.com/
