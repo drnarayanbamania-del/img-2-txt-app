@@ -32,10 +32,12 @@ Requires JDK 17 and Android SDK 35 (Android Studio Ladybug or newer).
 Without `apiBaseUrl` the build still configures, but points at a placeholder host and
 the app shows a warning on the home screen.
 
-There is no `gradlew` wrapper checked in — it was never generated, because the machine
-that produced this project has no JDK or Gradle. Open the folder in Android Studio
-(it offers to create the wrapper) or run `gradle wrapper` once with a local Gradle
-installation.
+The Gradle wrapper is committed (`gradlew`, `gradlew.bat`, `gradle/wrapper/`), pinned to
+Gradle 8.9 — the minimum for AGP 8.7.3. On Windows use `gradlew.bat assembleDebug`.
+
+Note: the wrapper scripts and jar have never been executed here, because this machine
+has no JDK. The first real build needs JDK 17 and the Android SDK on `PATH` or via
+`local.properties` (`sdk.dir=...`).
 
 ## Layout
 
