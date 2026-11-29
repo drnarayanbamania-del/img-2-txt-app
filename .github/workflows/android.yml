@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      apiBaseUrl:
+        description: 'OCR backend base URL baked into the APK'
+        required: false
+        default: 'https://ocr.example.com/'
+        type: string
 
 concurrency:
   group: android-ci-${{ github.ref }}
@@ -19,6 +25,9 @@ jobs:
     defaults:
       run:
         working-directory: android
+    env:
+      # `inputs` is empty on push, so scheduled and push builds keep the placeholder.
+      API_BASE_URL: ${{ inputs.apiBaseUrl || 'https://ocr.example.com/' }}
 
     steps:
       - name: Checkout
@@ -58,8 +67,20 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
+      # Retrofit rejects a base URL without a trailing slash, so normalise the input here
+      # instead of letting it fail deep inside the build.
+      - name: Resolve API base URL
+        run: |
+          url="${API_BASE_URL%/}/"
+          case "$url" in
+            http://*|https://*) ;;
+            *) echo "apiBaseUrl must start with http:// or https://, got: $url" >&2; exit 1 ;;
+          esac
+          echo "API_BASE_URL=$url" >> "$GITHUB_ENV"
+          echo "Building against $url"
+
       - name: Assemble debug
-        run: ./gradlew --no-daemon --console=plain --stacktrace assembleDebug -PapiBaseUrl=https://ocr.example.com/
+        run: ./gradlew --no-daemon --console=plain --stacktrace assembleDebug -PapiBaseUrl="$API_BASE_URL"
 
       # `uses` steps ignore defaults.run.working-directory, so this path is from the repo root.
       - name: Upload debug APK
@@ -75,5 +96,5 @@ jobs:
         run: |
           # Robolectric fetches android-all on first use; retry once so a single dropped
           # download does not fail every Robolectric test in the run.
-          ./gradlew --no-daemon --console=plain --stacktrace testDebugUnitTest -PapiBaseUrl=https://ocr.example.com/ ||
-          ./gradlew --no-daemon --console=plain --stacktrace testDebugUnitTest -PapiBaseUrl=https://ocr.example.com/
+          ./gradlew --no-daemon --console=plain --stacktrace testDebugUnitTest -PapiBaseUrl="$API_BASE_URL" ||
+          ./gradlew --no-daemon --console=plain --stacktrace testDebugUnitTest -PapiBaseUrl="$API_BASE_URL"
