@@ -61,6 +61,15 @@ jobs:
       - name: Assemble debug
         run: ./gradlew --no-daemon --console=plain --stacktrace assembleDebug -PapiBaseUrl=https://ocr.example.com/
 
+      # `uses` steps ignore defaults.run.working-directory, so this path is from the repo root.
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: handwriting-to-text-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Debug unit tests
         if: always()
         run: |
