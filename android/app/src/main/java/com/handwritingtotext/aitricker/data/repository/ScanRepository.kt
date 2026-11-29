@@ -8,6 +8,7 @@ import com.handwritingtotext.aitricker.core.network.OcrApiService
 import com.handwritingtotext.aitricker.core.network.model.OcrRequest
 import com.handwritingtotext.aitricker.core.network.model.OcrStatusRequest
 import com.handwritingtotext.aitricker.core.network.model.OcrStatusResponse
+import com.handwritingtotext.aitricker.core.text.TextMetrics
 import com.handwritingtotext.aitricker.data.db.ScanDao
 import com.handwritingtotext.aitricker.data.db.ScanEntity
 import kotlinx.coroutines.Dispatchers
@@ -57,11 +58,11 @@ class ScanRepository(
         }
 
         val scan = ScanEntity(
-            title = titleOf(text),
+            title = TextMetrics.titleOf(text),
             extractedText = text,
             language = language,
-            wordCount = countWords(text),
-            charCount = text.length,
+            wordCount = TextMetrics.wordCount(text),
+            charCount = TextMetrics.charCount(text),
             imageUri = uri.toString(),
             createdAt = System.currentTimeMillis(),
         )
@@ -76,14 +77,4 @@ class ScanRepository(
     suspend fun restore(id: Long) = withContext(Dispatchers.IO) { scanDao.restore(id) }
 
     suspend fun deleteHard(id: Long) = withContext(Dispatchers.IO) { scanDao.deleteHard(id) }
-
-    private fun titleOf(text: String): String =
-        text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(48) ?: "Untitled scan"
-
-    private fun countWords(text: String): Int =
-        text.split(WHITESPACE).count { it.isNotBlank() }
-
-    private companion object {
-        val WHITESPACE = Regex("\\s+")
-    }
 }
