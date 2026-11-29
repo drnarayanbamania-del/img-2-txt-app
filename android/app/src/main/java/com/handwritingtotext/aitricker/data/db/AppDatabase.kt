@@ -11,6 +11,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * Same database name and schema version as the released app, so an upgrade over an
  * existing install keeps the user's scans. The four migrations are the ones the
  * released build shipped.
+ *
+ * The name comes from the released build's Room builder (ProGuard-renamed
+ * `C0425Or`, DI case 4): `new RoomDatabase.Builder(context, "handwriting_scans.db", ...)`.
  */
 @Database(
     entities = [ScanEntity::class, FolderEntity::class],
@@ -24,7 +27,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun folderDao(): FolderDao
 
     companion object {
-        private const val NAME = "handwritingtotext"
+        private const val NAME = "handwriting_scans.db"
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
