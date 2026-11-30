@@ -18,8 +18,8 @@
  *
  * The two inputs are the signed builds, in that order: the arm64-v8a-only APK
  * first, the universal (armeabi-v7a + arm64-v8a) APK second. Files are published
- * under the canonical names below, so upload them to the GitHub release with
- * those names. Every size, hash, URL and filename on the page is rewritten from
+ * under canonical names (handwriting-ocr-<version>-mlkit-<abi>.apk), so upload
+ * them to the GitHub release with those names. Every size, hash, URL and filename on the page is rewritten from
  * the actual files; if the page no longer matches the expected markup the script
  * fails instead of writing a half-updated page.
  *
@@ -27,7 +27,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -69,8 +69,10 @@ for (let i = 0; i < process.argv.length - 2; i++) {
   else files.push(arg);
 }
 
-if (opts.preview && opts.urlGiven) fail('use either --preview or --url, not both');
-if (opts.preview) opts.url = PREVIEW_URL;
+if (opts.preview) {
+  if (opts.urlGiven) fail('use either --preview or --url, not both');
+  opts.url = PREVIEW_URL;
+}
 
 if (opts.verify) {
   if (files.length) fail(`--verify takes no APK paths\n${USAGE}`);
@@ -93,15 +95,12 @@ const build = opts.build;
 // ---- read the builds ------------------------------------------------------
 
 function inspect(path, variant) {
-  let stat;
+  let bytes;
   try {
-    stat = statSync(path);
+    bytes = readFileSync(path);
   } catch {
     return fail(`cannot read ${path}`);
   }
-  if (!stat.isFile()) fail(`${path} is not a file`);
-
-  const bytes = readFileSync(path);
   if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
     fail(`${path} does not look like an APK (no ZIP header)`);
   }
@@ -114,7 +113,6 @@ function inspect(path, variant) {
     name: `handwriting-ocr-${version}-mlkit-${variant}.apk`,
     hasArm64: text.includes('lib/arm64-v8a/'),
     hasArmV7: text.includes('lib/armeabi-v7a/'),
-    hasX86: text.includes('lib/x86/'),
   };
 }
 
@@ -209,14 +207,11 @@ if (!opts.dryRun) writeFileSync(opts.html, html);
 
 // ---- report ---------------------------------------------------------------
 
-const rows = [
-  ['arm64-v8a', arm64],
-  ['universal', universal],
-];
-const labelWidth = Math.max(...rows.map(([, apk]) => apk.name.length));
+const builds = [arm64, universal];
+const labelWidth = Math.max(...builds.map((apk) => apk.name.length));
 
 console.log(`\n${tag}${build ? ` (build ${build})` : ''}\n`);
-for (const [variant, apk] of rows) {
+for (const apk of builds) {
   console.log(`${apk.name.padEnd(labelWidth)}  ${fmtBytes(apk.size).padStart(11)} bytes  ${(apk.size / 1048576).toFixed(1).padStart(6)} MB`);
   console.log(`${''.padEnd(labelWidth)}  sha256 ${apk.sha256}`);
   console.log();
@@ -243,13 +238,13 @@ async function verifyPage() {
   } catch {
     fail(`cannot read ${opts.html}`);
   }
-  const html = source.toString('utf8');
+  const markup = source.toString('utf8');
 
-  const badge = (html.match(/<span class="badge">([^<]*)<\/span>/) ?? [])[1];
+  const badge = (markup.match(/<span class="badge">([^<]*)<\/span>/) ?? [])[1];
   const pageVersion = (badge?.match(/v(\d+(?:\.\d+)+)/) ?? [])[1];
   if (!pageVersion) fail(`could not read the version badge in ${opts.html}`);
 
-  const blocks = html.split('<div class="opt">');
+  const blocks = markup.split('<div class="opt">');
   if (blocks.length !== 3) fail(`expected 2 download options in ${opts.html}, found ${blocks.length - 1}`);
 
   const entries = [['arm64', blocks[1]], ['universal', blocks[2]]].map(([variant, block]) => {
@@ -332,7 +327,7 @@ async function verifyPage() {
     }
   }
 
-  problems += await checkDeployment(source);
+  problems += await checkDeployment();
 
   console.log('');
   if (problems === 0) console.log(`no problems — the deployed files and both release assets match ${opts.html}`);
@@ -344,26 +339,25 @@ async function verifyPage() {
  * Compares every file the deployment serves with its copy in the repo: the page
  * and the QR image. Returns the number of problems found.
  */
-async function checkDeployment(pageBytes) {
+async function checkDeployment() {
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
   const deployed = (path) => new URL(path, opts.url.endsWith('/') ? opts.url : `${opts.url}/`).href;
 
   let problems = 0;
-  problems += await checkDeployedFile('deployed page', opts.html, pageBytes, opts.url);
-  problems += await checkDeployedFile('qr-download.png', join(repoRoot, 'public', 'qr-download.png'), null, deployed('qr-download.png'));
+  problems += await checkDeployedFile('deployed page', opts.html, opts.url);
+  problems += await checkDeployedFile('qr-download.png', join(repoRoot, 'public', 'qr-download.png'), deployed('qr-download.png'));
   return problems;
 }
 
 /**
  * Fetches one deployed URL and compares it byte for byte with a local file.
  */
-async function checkDeployedFile(label, localPath, localBytes, url) {
-  if (!localBytes) {
-    try {
-      localBytes = readFileSync(localPath);
-    } catch {
-      fail(`cannot read ${localPath}`);
-    }
+async function checkDeployedFile(label, localPath, url) {
+  let localBytes;
+  try {
+    localBytes = readFileSync(localPath);
+  } catch {
+    fail(`cannot read ${localPath}`);
   }
 
   const localHash = createHash('sha256').update(localBytes).digest('hex');
