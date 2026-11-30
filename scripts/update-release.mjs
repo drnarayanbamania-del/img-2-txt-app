@@ -11,8 +11,8 @@
  *   --dry-run          print what would change, write nothing
  *   --verify           download the assets the page links to and check their real
  *                      sizes and SHA-256 against the page; also fetch the deployed
- *                      page, qr-download.png and worker.js and compare them with
- *                      the repo files; edits nothing
+ *                      page and qr-download.png and compare them with the repo
+ *                      files; edits nothing
  *   --url URL          deployed page that --verify compares (default: production)
  *
  * The two inputs are the signed builds, in that order: the arm64-v8a-only APK
@@ -328,8 +328,8 @@ async function verifyPage() {
 }
 
 /**
- * Compares every file the deployment serves with its copy in the repo: the page,
- * the QR image and the Worker module. Returns the number of problems found.
+ * Compares every file the deployment serves with its copy in the repo: the page
+ * and the QR image. Returns the number of problems found.
  */
 async function checkDeployment(pageBytes) {
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -338,28 +338,17 @@ async function checkDeployment(pageBytes) {
   let problems = 0;
   problems += await checkDeployedFile('deployed page', opts.html, pageBytes, opts.url);
   problems += await checkDeployedFile('qr-download.png', join(repoRoot, 'public', 'qr-download.png'), null, deployed('qr-download.png'));
-  problems += await checkDeployedFile('worker.js', join(repoRoot, 'worker.js'), null, deployed('worker.js'), {
-    skipReason: 'the site does not serve it as an asset (Worker module)',
-  });
   return problems;
 }
 
 /**
  * Fetches one deployed URL and compares it byte for byte with a local file.
- * `skipReason` marks a file that may legitimately not be served over HTTP.
  */
-async function checkDeployedFile(label, localPath, localBytes, url, options = {}) {
-  const { skipReason = null } = options;
-
+async function checkDeployedFile(label, localPath, localBytes, url) {
   if (!localBytes) {
     try {
       localBytes = readFileSync(localPath);
     } catch {
-      if (skipReason) {
-        console.log(`\n${label}  ${url}`);
-        console.log(`  skipped — no local file at ${localPath}`);
-        return 0;
-      }
       fail(`cannot read ${localPath}`);
     }
   }
@@ -376,11 +365,6 @@ async function checkDeployedFile(label, localPath, localBytes, url, options = {}
   }
 
   if (!response.ok) {
-    if (skipReason) {
-      console.log(`  HTTP ${response.status}`);
-      console.log(`  skipped — ${skipReason}`);
-      return 0;
-    }
     console.log(`  download FAILED — HTTP ${response.status}`);
     return 1;
   }
