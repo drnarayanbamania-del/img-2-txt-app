@@ -95,7 +95,7 @@
         <strong>Desktop se phone par</strong>
         Phone ka camera kholkar ye QR scan karein — yahi page phone par khul jayega, phir upar wale
         download buttons dabayein.
-        <span class="url">https://bamania-s-writing-to-text-download-55a5w2-preview.freebuff.site</span>
+        <span class="url">https://bamania-s-writing-to-text-download-55a5w2.freebuff.site</span>
       </p>
     </div>
   </div>
@@ -116,8 +116,9 @@
   <div class="card">
     <h2>ADB se install (PC)</h2>
     <div class="cmds">
-      <code class="cmd">adb install -r handwriting-ocr-0.1.0-mlkit-arm64-v8a.apk</code>
-      <code class="cmd">adb shell am start -W -n com.handwritingtotext/com.handwritingtotext.aitricker.MainActivity</code>
+      <code class="cmd">adb install -r cg0evt.apk</code>
+      <p class="note">Catbox se download hone par file ka naam <code>cg0evt.apk</code> hi rehta hai (arm64 build; universal build <code>g99u37.apk</code>).</p>
+      <code class="cmd">adb shell am start -W -n com.handwritingocr/.MainActivity</code>
       <p class="note">&rarr; <code>Status: ok</code> aana chahiye</p>
       <code class="cmd">adb logcat -d | grep "FATAL EXCEPTION"</code>
       <p class="note">&rarr; koi line nahi = crash nahi</p>
@@ -130,7 +131,7 @@
       APK files is page par host nahi hain (Sites ki size limit) — download links external file host (catbox) par hain,
       jo <strong>public aur permanent</strong> hain. Download ke baad PC par hash mila kar verify karein:
     </p>
-    <code class="cmd">sha256sum handwriting-ocr-0.1.0-mlkit-arm64-v8a.apk</code>
+    <code class="cmd">sha256sum cg0evt.apk</code>
     <p class="note">Signing certificate SHA-256 (release key, alias <code>handwriting</code>):</p>
     <code class="cmd">31223a2726135687bcd78b7dda5933a425dc495467223a67bb86ca2529a8acf7</code>
   </div>
