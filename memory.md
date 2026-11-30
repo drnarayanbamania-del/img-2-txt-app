@@ -88,6 +88,14 @@ The shipped OCR is ML Kit text recognition plus Gemini calls straight from the a
 - The displayed phone URL and `public/qr-download.png` pointed at the **preview** domain; both now point at production. QR is 600×600, EC level M, margin 2, black on white, 4,568 bytes.
 - Committed as `3186196` and pushed to `main`; production and preview redeployed and both verified byte-identical to the repo (`index.html` `44c2edcd…`, `qr-download.png` `9334ce63…`).
 
+### 2026-11-30 — `scripts/update-release.mjs` for publishing a build
+
+- One command rewrites the download page for a new release: `bun scripts/update-release.mjs <arm64.apk> <universal.apk> --version vX.Y.Z [--build N] [--html path] [--dry-run]`.
+- It recomputes size and SHA-256 from the given files and updates `public/index.html`: version badge, both filenames (5 places each), the two byte/MB lines, both `sha256 …` spans plus their `data-copy`, the `releases/download/<tag>/…` hrefs, the release tag link and its label, and the ADB/`sha256sum` filenames in the install and verify cards.
+- Guards: requires a ZIP header, refuses swapped arguments (the arm64 input must not contain `lib/armeabi-v7a/`), warns if the universal build has no v7a libs, and fails without writing if any expected markup pattern is missing. `--dry-run` prints the report and writes nothing.
+- Published names are canonical (`handwriting-ocr-<version>-mlkit-arm64-v8a.apk`, `…-universal.apk`); upload the builds under those names or the page links will 404.
+- Checked on a throwaway copy of the page (v0.1.0 → v0.2.0); `public/index.html` was deliberately left at `v0.1.0`.
+
 ### 2026-11-30 — admin PIN change handed to an owner rebuild
 
 - The distributed APK hardcodes the admin PIN `246810` in `classes.dex`; it lives at byte offset 4471038 of the universal build and is the only numeric constant the admin path reads (`unlockWithAdminPin`: `"Enter the admin PIN."` → PIN → `"Wrong PIN. Nothing was changed."`; the `"Enter the admin PIN first."` path reads the same constant).
