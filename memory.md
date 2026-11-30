@@ -180,9 +180,16 @@ accuracy/confidence on handwritten pages and how the new language line renders.
 `native-code: 'arm64-v8a'`, signed with the same debug key as the earlier debug release
 (SHA-256 `9246af75…e2cd`), so it updates that install in place. Re-downloaded from the
 release and the hash matched. `out/apk/publish-ondevice.mjs` recreates it; the notes say
-what is new (offline OCR, merged Hindi + English, ` | ` row/column layout). The shipped
-`v0.1.0` release and `debug-2026-11-30` were left untouched; the site page still links the
-old build, which is as it was.
+what is new (offline OCR, merged Hindi + English, ` | ` row/column layout, four-rotation
+retry). The shipped `v0.1.0` release and `debug-2026-11-30` were left untouched; the site
+page still links the old build, which is as it was.
+
+**Asset replaced** after the layout and rotation work: same tag, same name, new bytes —
+46,519,518 bytes, sha256
+`966b5656916648644fcfedd34c596b6346f6a40d389983e76d40c9e5da08f368`, same package/version
+and the same debug key `9246af75…`, so it updates that install in place. Confirmed the new
+dex contains `RotationPolicy`/`LayoutFormatter`/`postRotate`, re-downloaded the asset and the
+hash matched.
 
 ### 2026-11-30 — OCR moved on device (backend and apiBaseUrl removed)
 
