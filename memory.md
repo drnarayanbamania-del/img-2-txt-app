@@ -8,7 +8,7 @@ Android app **BAMANIA'S WRITING TO TEXT** — handwriting OCR / text extraction 
 
 | Part | Path | Notes |
 |---|---|---|
-| Android app source | `android/` | Gradle module, `applicationId` `com.handwritingocr` |
+| Android app source | `android/` | Gradle module, `applicationId` `com.handwritingtotext`, namespace `com.handwritingtotext.aitricker` — a reconstruction, **not** the code that produced the released APK (see below) |
 | Reference Android project | `android-reference/` | Older/reference copy, not built for release |
 | CI | `.github/workflows/android.yml` | Builds the debug APK and runs unit tests |
 | Download page | `public/index.html` + `public/qr-download.png` | Single static page, no JS deps, Hinglish copy |
@@ -44,6 +44,28 @@ Notes:
 - Preferred upload route: GitHub's own asset upload against the release (`POST https://uploads.github.com/repos/<owner>/<repo>/releases/<id>/assets?name=<file>`), because the Freebuff GitHub integration's asset uploader only accepts files staged inside its own session. `gh` is not installed on this machine; `git credential fill` supplies a working token for the user `drnarayanbamania-del`.
 - **Historical:** the APKs were previously on catbox (`files.catbox.moe/cg0evt.apk`, `g99u37.apk`) — a free anonymous host with expiring links, and those slugs were what people ended up with as filenames. Do not reintroduce catbox links.
 
+### The `android/` module is not the shipped app — verified 2026-11-30
+
+Downloaded the universal release asset (SHA-256 `925a4ef1…`) and inspected its single `classes.dex`:
+
+| String | In shipped dex | In `android/` source |
+|---|---|---|
+| `com/handwritingtotext` | 0 | `applicationId` |
+| `aitricker` | 0 | namespace |
+| `ImageEncoder`, `ScanRepository`, `HomeViewModel` | 0 / 0 / 0 | present |
+| `com/handwritingocr` | present (`HandwritingApp`, `MainActivity`, `data/local`, `data/remote`, `ui/scan`) | absent |
+| `ocrScan` / `ocrStatus` / `verifyPurchase` | 0 / 0 / 0 | the six Retrofit endpoints |
+| Gemini remote models (`data/remote/GeminiRequest`, etc.) | present | absent |
+| `generativelanguage.googleapis.com` | present | absent |
+| `TextRecognition` (ML Kit on-device) | present | absent |
+| `BillingClient` / `com/android/billingclient` | present | absent |
+
+The shipped OCR is ML Kit text recognition plus Gemini calls straight from the app; the reconstruction is a Retrofit client for a JSON backend that the shipped build never contacts. Consequences:
+
+- No fix in `android/` — EXIF handling, language selection, base URL, App Check — can change what the distributed APK does.
+- App-level bug reports (OCR, billing) need that build's real source, or evidence gathered from the installed app/runtime.
+- `android/` has never been compiled on this machine either: no JDK, no Android SDK, so `JAVA_HOME`/`ANDROID_HOME` are unset and the wrapper has not been run.
+
 ## Download site (Freebuff Sites)
 
 - Site: *BAMANIA'S WRITING TO TEXT — Download*, id `7f3c1e42-9a58-4b6d-8c21-5de94b0a1f36`.
@@ -71,6 +93,8 @@ Notes:
 - **Play Billing is dead on a sideloaded APK.** The app declares `com.android.vending.BILLING` and ships Play Billing 7.1.1, which cannot work outside a Play install; the purchase path will fail for everyone using this download page.
 - The release is created by hand after each app build — nothing in CI uploads assets yet, so a new version needs the same manual upload steps (and a fresh tag).
 - The page's copy buttons rely on `navigator.clipboard` with an `execCommand` fallback; both paths need an actual device/browser check after any markup change.
+- **`android/` cannot be built here** (no JDK, no Android SDK) and is not the shipped code, so changes to it are unverifiable and do not reach users.
+- An EXIF-orientation change to `ImageEncoder.kt` was made on a guess (`3d08adc`) and reverted (`c293da0`) once the dex showed that module is not behind the APK.
 
 ## Conventions
 
