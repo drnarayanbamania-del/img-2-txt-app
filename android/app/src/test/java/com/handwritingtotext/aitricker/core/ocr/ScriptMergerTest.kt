@@ -60,6 +60,33 @@ class ScriptMergerTest {
     }
 
     @Test
+    fun aMixedRowKeepsItsCellsSideBySide() {
+        val merged = ScriptMerger.merge(
+            latin = page(line("Invoice total", top = 12, left = 600)),
+            devanagari = page(line("\u0928\u092e\u0938\u094d\u0924\u0947 \u0926\u094b\u0938\u094d\u0924", top = 10, left = 0)),
+        )
+
+        assertEquals("\u0928\u092e\u0938\u094d\u0924\u0947 \u0926\u094b\u0938\u094d\u0924 | Invoice total", merged)
+    }
+
+    @Test
+    fun aTableFromBothScriptsKeepsItsColumns() {
+        val merged = ScriptMerger.merge(
+            latin = page(
+                line("Item", top = 10, left = 0),
+                line("Qty", top = 10, left = 500),
+                line("Pen", top = 50, left = 0),
+                line("3", top = 50, left = 500),
+            ),
+            devanagari = page(
+                line("\u0935\u0938\u094d\u0924\u0941", top = 50, left = 0),
+            ),
+        )
+
+        assertEquals("Item | Qty\n\u0935\u0938\u094d\u0924\u0941 | 3", merged)
+    }
+
+    @Test
     fun aLatinLineWithDevanagariIsNotPrintedTwice() {
         val mixedLine = "Invoice नम्बर 42"
         val merged = ScriptMerger.merge(

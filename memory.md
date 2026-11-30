@@ -182,7 +182,14 @@ Scanning no longer calls a server. `core/ocr/` holds the pipeline:
   app's `j3/j` did: Devanagari lines that contain Devanagari + Latin lines that contain
   none, dropped Latin copies overlapping a Devanagari line, sorted by top/left, accepted
   only when `merged * 2 >= max(latin, deva)`; otherwise the longer single result wins.
-  `hintLanguage` gives `hi` when the page has Devanagari, else `en`.
+  `hintLanguage` gives `hi` when the page has Devanagari, else `en`. `mergeLines` returns
+  the ordered lines so the layout step can see their boxes.
+- `LayoutFormatter` (pure Kotlin, `LayoutFormatterTest`) keeps the page's shape: lines whose
+  vertical bands overlap by at least half the shorter height are one visual row, each row is
+  ordered left to right, cells are joined with ` | ` and rows with a newline. A line with no
+  box keeps its own row. This is the released app's prompt rule ("keep each row on its own
+  line and separate that row's cells with \" | \"") applied to ML Kit's boxes, so tables and
+  two-column pages no longer flatten into paragraphs.
 - `ScanRepository`/`BatchRepository` take an `OcrEngine` and a `loadBitmap` seam; the batch
   reads one page at a time and keeps per-page text/language. `ImageEncoder` now returns a
   scaled `Bitmap` instead of base64.
@@ -194,12 +201,13 @@ google-services, Retrofit/OkHttp and Firebase App Check; Gson stays for backups.
 workflows lost the `apiBaseUrl` input and validation step; the release workflow only asks
 for `abiFilter`, `tag`, `prerelease`.
 
-Verified: `:app:testDebugUnitTest` → 71 tests, 0 failures (the 9 `ScriptMergerTest` cases
+Verified: `:app:testDebugUnitTest` → 82 tests, 0 failures (9 merge cases + 11 layout cases
 are new, and the repository/batch tests now cover the mixed page and the reader's failure
 path instead of the old HTTP fakes);
 `:app:assembleDebug -PabiFilter=arm64-v8a` → `app-debug.apk` 46,519,518 B (grew from ~30 MB
 because both OCR models are bundled). Not verifiable here: real recognition quality, the
-merge on a photographed mixed page, and whether ML Kit reads a rotated photo — no device.
+merge and the row/column layout on a photographed table, and whether ML Kit reads a rotated
+photo — no device.
 
 ### 2026-11-30 — the OCR backend host is not recoverable from this repo (checked)
 

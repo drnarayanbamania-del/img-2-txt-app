@@ -30,22 +30,30 @@ object ScriptMerger {
     fun hintLanguage(text: String): String = if (devanagariLetterCount(text) > 0) HINDI else ENGLISH
 
     /**
-     * Merges both recognitions. Falls back to the longer single result when the merge lost
-     * too much text, which is what the released app did with its `merged * 2 >= max(...)`
-     * guard.
+     * Merges both recognitions and lays them out as the page looks: rows on their own lines,
+     * cells of one row separated by [LayoutFormatter.CELL_SEPARATOR]. Falls back to the longer
+     * single result when the merge lost too much text, which is what the released app did
+     * with its `merged * 2 >= max(...)` guard.
      */
-    fun merge(latin: OcrPage, devanagari: OcrPage): String {
+    fun merge(latin: OcrPage, devanagari: OcrPage): String =
+        LayoutFormatter.toText(mergeLines(latin, devanagari))
+
+    /**
+     * The merged lines in reading order, before layout: Devanagari lines that contain
+     * Devanagari plus the Latin lines that contain none.
+     */
+    fun mergeLines(latin: OcrPage, devanagari: OcrPage): List<OcrLine> {
         val latinLines = latin.lines.filter { it.text.isNotBlank() }
         val devanagariLines = devanagari.lines.filter { it.text.isNotBlank() }
 
         val latinText = latinLines.joinToString("\n") { it.text }
         val devanagariText = devanagariLines.joinToString("\n") { it.text }
 
-        if (devanagariLines.isEmpty()) return latinText
-        if (latinLines.isEmpty()) return devanagariText
+        if (devanagariLines.isEmpty()) return latinLines
+        if (latinLines.isEmpty()) return devanagariLines
 
         val devanagariOnly = devanagariLines.filter { hasDevanagari(it.text) }
-        if (devanagariOnly.isEmpty()) return pickLonger(latinText, devanagariText)
+        if (devanagariOnly.isEmpty()) return pickLonger(latinLines, devanagariLines, latinText, devanagariText)
 
         // A Devanagari-capable recogniser also returns the Latin lines, so drop the Latin
         // copies instead of printing those lines twice.
@@ -55,21 +63,27 @@ object ScriptMerger {
 
         val merged = (devanagariOnly + latinOnly)
             .sortedWith(compareBy({ it.top }, { it.left }))
-            .joinToString("\n") { it.text }
 
-        if (merged.isBlank()) return pickLonger(latinText, devanagariText)
+        if (merged.isEmpty()) return pickLonger(latinLines, devanagariLines, latinText, devanagariText)
+
+        val mergedText = merged.joinToString("\n") { it.text }
 
         // Same guard as the released app: a merge that kept less than half of the longer
         // single result means the two recognisers disagreed about the page.
-        return if (merged.length * 2 >= maxOf(latinText.length, devanagariText.length)) {
+        return if (mergedText.length * 2 >= maxOf(latinText.length, devanagariText.length)) {
             merged
         } else {
-            pickLonger(latinText, devanagariText)
+            pickLonger(latinLines, devanagariLines, latinText, devanagariText)
         }
     }
 
-    private fun pickLonger(latinText: String, devanagariText: String): String =
-        if (devanagariText.length > latinText.length) devanagariText else latinText
+    private fun pickLonger(
+        latinLines: List<OcrLine>,
+        devanagariLines: List<OcrLine>,
+        latinText: String,
+        devanagariText: String,
+    ): List<OcrLine> =
+        if (devanagariText.length > latinText.length) devanagariLines else latinLines
 
     private fun overlaps(first: OcrLine, second: OcrLine): Boolean {
         val horizontal = first.left < second.right && second.left < first.right

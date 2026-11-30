@@ -20,9 +20,13 @@ Implemented, matching the released app's data model:
   `folders`), soft delete and restore;
 - on-device OCR of a picked image: downscale, bundled ML Kit Latin + Devanagari
   (`text-recognition`, `text-recognition-devanagari` 16.0.1), per-page merge of the two
-  results (Devanagari lines from one, Latin from the other, back in reading order, with the
-  released app's `merged * 2 >= max(...)` guard), then save the scan with word and character
-  counts and its language hint (`hi` when the page has Devanagari, else `en`);
+  results (Devanagari lines from one, Latin from the other, with the released app's
+  `merged * 2 >= max(...)` guard), then save the scan with word and character counts and its
+  language hint (`hi` when the page has Devanagari, else `en`);
+- the page's layout is kept: lines that sit on the same visual row stay on one output line
+  with their cells separated by ` | `, in left-to-right order (`LayoutFormatter`), so a table
+  or a two-column page reads row by row instead of collapsing into a paragraph; the row text
+  itself is never rewritten;
 - camera capture (`ACTION_IMAGE_CAPTURE` through a FileProvider) and a multi-page
   picker, both feeding the same pipeline;
 - batch scan of up to 20 pages, read one page at a time on device and saved as one folder
@@ -68,9 +72,10 @@ Gradle 8.9 — the minimum for AGP 8.7.3. On Windows use `gradlew.bat assembleDe
 
 ## Tests
 
-`./gradlew testDebugUnitTest` runs 71 unit tests. The OCR engine itself is behind
-`OcrEngine`, so everything above it (repositories, batch, the merge) is tested with fakes;
-the merge rule has its own pure JVM tests in `ScriptMergerTest`.
+`./gradlew testDebugUnitTest` runs 82 unit tests. The OCR engine itself is behind
+`OcrEngine`, so everything above it (repositories, batch) is tested with fakes; the merge
+rule and the row/column layout have their own pure JVM tests in `ScriptMergerTest` and
+`LayoutFormatterTest`.
 
 ## Publishing a scanning build (GitHub Actions)
 
@@ -98,7 +103,7 @@ uploads a CI artifact, which needs a GitHub login to download.
 ```
 app/src/main/java/com/handwritingtotext/aitricker/
   HandwritingApp.kt, AppContainer.kt   application + manual dependency graph
-  core/ocr/                            ML Kit engine, script merger, OCR models
+  core/ocr/                            ML Kit engine, script merger, layout, OCR models
   core/image/                          image downscale to a Bitmap
   data/db/                             Room entities, DAOs, database, migrations
   data/repository/                     scan pipeline, folders, backup, translation
