@@ -3,6 +3,8 @@
     <string name="action_pick_image">Pick an image</string>
     <string name="action_pick_pages">Pick pages</string>
     <string name="action_camera">Camera</string>
+    <string name="action_paste_text">Paste text</string>
+    <string name="note_manual_draft">Typed or pasted text is not a scan: copy, share, detect and translate work, but there is nothing to save.</string>
     <string name="action_retry">Retry</string>
     <string name="action_save">Save</string>
     <string name="action_copy">Copy</string>

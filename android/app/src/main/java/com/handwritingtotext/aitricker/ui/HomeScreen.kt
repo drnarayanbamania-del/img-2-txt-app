@@ -60,6 +60,7 @@ fun HomeScreen(
     state: HomeUiState,
     onPickPages: (List<Uri>) -> Unit,
     onCapture: (Uri) -> Unit,
+    onManualDraft: (String) -> Unit,
     onDraftChange: (String) -> Unit,
     onSaveDraft: () -> Unit,
     onTranslate: (String) -> Unit,
@@ -141,6 +142,13 @@ fun HomeScreen(
                     ) {
                         Text(stringResource(R.string.action_pick_pages))
                     }
+                    OutlinedButton(
+                        onClick = { onManualDraft(clipboard.getText()?.text.orEmpty()) },
+                        enabled = !state.isBusy,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.action_paste_text))
+                    }
                 }
             }
 
@@ -188,7 +196,7 @@ fun HomeScreen(
                 }
             }
 
-            if (state.draft.isNotBlank()) {
+            if (state.isDraftOpen || state.draft.isNotBlank()) {
                 item {
                     DraftCard(
                         state = state,
@@ -398,8 +406,10 @@ private fun DraftCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                TextButton(onClick = onSaveDraft, enabled = !state.isBusy) {
-                    Text(stringResource(R.string.action_save))
+                if (state.draftScanId != null) {
+                    TextButton(onClick = onSaveDraft, enabled = !state.isBusy) {
+                        Text(stringResource(R.string.action_save))
+                    }
                 }
                 TextButton(onClick = { onCopyText(state.draft) }) {
                     Text(stringResource(R.string.action_copy))
@@ -407,12 +417,20 @@ private fun DraftCard(
                 TextButton(onClick = { onShareText(state.draft) }) {
                     Text(stringResource(R.string.action_share))
                 }
-                TextButton(
-                    onClick = { state.draftScanId?.let(onExportScan) },
-                    enabled = !state.isBusy && state.draftScanId != null,
-                ) {
-                    Text(stringResource(R.string.action_export_pdf))
+                if (state.draftScanId != null) {
+                    TextButton(
+                        onClick = { state.draftScanId?.let(onExportScan) },
+                        enabled = !state.isBusy,
+                    ) {
+                        Text(stringResource(R.string.action_export_pdf))
+                    }
                 }
+            }
+            if (state.draftScanId == null) {
+                Text(
+                    text = stringResource(R.string.note_manual_draft),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
 
             HorizontalDivider()

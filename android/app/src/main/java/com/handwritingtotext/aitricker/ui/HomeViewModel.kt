@@ -15,6 +15,8 @@ import com.handwritingtotext.aitricker.data.repository.OcrException
 import com.handwritingtotext.aitricker.data.repository.ScanRepository
 import com.handwritingtotext.aitricker.data.repository.TranslateRepository
 import com.handwritingtotext.aitricker.data.repository.TranslationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +34,8 @@ data class HomeUiState(
     /** Text shown in the editor; also the text "Copy" and "Share" act on. */
     val draft: String = "",
     val draftScanId: Long? = null,
+    /** True while the editor is open, including a pasted draft that has no scan yet. */
+    val isDraftOpen: Boolean = false,
     /** Language the OCR service reported for the draft; the fallback translation source. */
     val draftLanguage: String = "en",
     /** What ML Kit identified from the draft itself; preferred over [draftLanguage]. */
@@ -55,6 +59,9 @@ class HomeViewModel(
 
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
+
+    /** Debounced identification of whatever is in the editor. */
+    private var detectJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -88,6 +95,7 @@ class HomeViewModel(
             it.copy(
                 draft = scan.extractedText,
                 draftScanId = scan.id,
+                isDraftOpen = true,
                 draftLanguage = scan.language,
                 // Detection ran in the repository, so the stored value is what the editor shows.
                 detectedLanguage = scan.detectedLanguage,
@@ -106,7 +114,48 @@ class HomeViewModel(
         _state.update { it.copy(message = note) }
     }
 
-    fun editDraft(text: String) = _state.update { it.copy(draft = text, translatedText = null) }
+    /**
+     * Opens the editor on typed or pasted text, so detection and translation can be tried
+     * without a scan (the OCR backend host is still unknown).
+     */
+    fun startManualDraft(text: String = "") {
+        _state.update {
+            it.copy(
+                isDraftOpen = true,
+                draft = text,
+                draftScanId = null,
+                draftLanguage = "en",
+                detectedLanguage = null,
+                translateTarget = null,
+                translatedText = null,
+            )
+        }
+        scheduleDetection(text)
+    }
+
+    fun editDraft(text: String) {
+        _state.update { it.copy(draft = text, translatedText = null) }
+        scheduleDetection(text)
+    }
+
+    /** Identification waits for a pause in typing, then updates the detected language. */
+    private fun scheduleDetection(text: String) {
+        detectJob?.cancel()
+        if (text.isBlank()) {
+            _state.update { it.copy(detectedLanguage = null, translateTarget = null) }
+            return
+        }
+        detectJob = viewModelScope.launch {
+            delay(DETECTION_DEBOUNCE_MILLIS)
+            val detected = translator.detect(text)
+            _state.update {
+                it.copy(
+                    detectedLanguage = detected,
+                    translateTarget = detected?.let(TranslationLanguages::defaultTargetFor),
+                )
+            }
+        }
+    }
 
     /**
      * Translates the text in the editor. The first run for a language pair downloads its
@@ -239,6 +288,10 @@ class HomeViewModel(
     }
 
     private fun context() = scans.appContext
+
+    private companion object {
+        const val DETECTION_DEBOUNCE_MILLIS = 400L
+    }
 
     private fun Throwable.friendlyMessage(): String =
         if (this is TranslationException) {

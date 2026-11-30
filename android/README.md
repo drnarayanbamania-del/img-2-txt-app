@@ -20,7 +20,10 @@ Implemented, matching the released app's data model:
   picker, both feeding the same pipeline;
 - batch scan of up to 20 pages in one `batchScan` call, saved as one folder in pick
   order, with unreadable pages reported instead of failing the batch;
-- an editor for the recognised text that saves the edit and refreshes title and counts;
+- an editor for the recognised text that saves the edit and refreshes title and counts,
+  plus a **Paste text** action that opens the same editor on typed/pasted text (prefilled
+  from the clipboard) so detection and translation can be tried without a scan or backend;
+  identification runs while you type (400 ms debounce), and such a draft has no scan to save;
 - copy and share of the text, plus an on-device PDF export (single scan or whole
   folder) gated by the server's `pdfExport` allowance;
 - on-device translation via ML Kit (`com.google.mlkit:translate`): 25 languages in a

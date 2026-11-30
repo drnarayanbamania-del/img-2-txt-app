@@ -171,6 +171,27 @@ runs `MIGRATION_5_6` against it, asserting the column appears, old rows survive 
 value and the column accepts a write). Not verified without a device: ML Kit's real
 accuracy/confidence on handwritten pages and how the new language line renders.
 
+### 2026-11-30 — text can be typed or pasted into the editor
+
+The OCR backend host is still unknown, so scanning cannot be tried on a phone and therefore
+neither could detection or translation. Added a **Paste text** button next to Camera / Pick
+pages:
+
+- `HomeViewModel.startManualDraft(text)` opens the editor with no scan (`isDraftOpen`,
+  `draftScanId = null`, language reset) and schedules identification.
+- `editDraft` now debounces detection (400 ms, previous job cancelled) so typing or pasting
+  updates "Detected language" and the suggested target live; blank text clears both.
+- `HomeScreen`: the button prefills from `LocalClipboardManager` (user-initiated, so no
+  automatic clipboard read); the editor card is shown when `isDraftOpen || draft.isNotBlank()`;
+  Save and PDF are only shown for a draft that is a scan, and a note explains that pasted
+  text has nothing to save. Copy / Share / Translate all work on it.
+- No new unit tests: the change is UI plus a debounce around an already-tested repository
+  call, and the view model has no fake-able collaborators (the repositories are concrete
+  classes). `:app:compileDebugKotlin` and the existing 67-test suite pass.
+
+Not verified without a device: the button and editor's behaviour/look, and the 400 ms
+debounce feel while typing.
+
 ### 2026-11-30 — competitor listing checked, its features built into `android/`
 
 Checked the Play listing the owner pointed at — **Handwriting to Text: AI OCR** by AiTricker,

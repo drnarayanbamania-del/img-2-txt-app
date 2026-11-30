@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity() {
                     state = state.value,
                     onPickPages = homeViewModel::scanBatch,
                     onCapture = homeViewModel::recognize,
+                    onManualDraft = homeViewModel::startManualDraft,
                     onDraftChange = homeViewModel::editDraft,
                     onSaveDraft = homeViewModel::saveDraft,
                     onTranslate = homeViewModel::translateTo,
