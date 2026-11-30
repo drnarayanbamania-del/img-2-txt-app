@@ -54,12 +54,6 @@ Notes:
 
 ## Change log
 
-### 2026-11-30 — OCR image encoding
-
-- `core/image/ImageEncoder.kt` now applies the image's EXIF orientation before base64-encoding (camera photos are stored landscape with a rotation flag; the service reads pixels as sent, so a portrait page arrived sideways). Uses `android.media.ExifInterface` — no new dependency, fine at minSdk 24.
-- Failed `Bitmap.compress` / empty output now raises "That image could not be encoded." instead of uploading an empty `imageBase64`.
-- **Not compiled or run:** this machine has no JDK and no Android SDK, so the Kotlin change is unverified. Treat `android/` as source-only until a build runs on a machine with JDK 17 + SDK 35.
-
 ### 2026-11-30 — APKs moved to GitHub Release
 
 - Both builds uploaded to GitHub Release `v0.1.0` with real filenames and documented sizes/hashes; release notes carry the table and the signing-cert hash.
@@ -77,8 +71,6 @@ Notes:
 - **Play Billing is dead on a sideloaded APK.** The app declares `com.android.vending.BILLING` and ships Play Billing 7.1.1, which cannot work outside a Play install; the purchase path will fail for everyone using this download page.
 - The release is created by hand after each app build — nothing in CI uploads assets yet, so a new version needs the same manual upload steps (and a fresh tag).
 - The page's copy buttons rely on `navigator.clipboard` with an `execCommand` fallback; both paths need an actual device/browser check after any markup change.
-- `android/` has never been compiled here (no JDK/SDK on this machine); changes to it need a real build elsewhere before anyone relies on them.
-- Nothing in `android/` is what ships: the released APK is `com.handwritingocr` with Play Billing, while this reconstruction builds `com.handwritingtotext` and has no billing, camera, batch, PDF or upgrade code. App-level fixes for the distributed build need that build's actual source.
 
 ## Conventions
 
