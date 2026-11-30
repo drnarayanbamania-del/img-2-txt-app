@@ -1,7 +1,9 @@
 package com.handwritingtotext.aitricker.core.ocr
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Choosing the best of the four readings of a photo. */
@@ -18,8 +20,53 @@ class RotationPolicyTest {
     private val upsideDown = RotationPolicy.Candidate("ǝuıɔuı", rotation = 180)
 
     @Test
-    fun allFourAnglesAreTriedUprightFirst() {
+    fun theFourAnglesAreUprightFirstAndTheFallbacksAreTheOtherThree() {
         assertEquals(listOf(0, 90, 180, 270), RotationPolicy.ROTATIONS.toList())
+        assertEquals(listOf(90, 180, 270), RotationPolicy.FALLBACK_ROTATIONS)
+    }
+
+    @Test
+    fun aGoodUprightReadingNeedsNoRotation() {
+        val text = "Invoice total: 1200\nPaid on 4 March"
+
+        assertTrue(RotationPolicy.isConfident(text))
+        assertEquals(emptyList<Int>(), RotationPolicy.plan(text))
+    }
+
+    @Test
+    fun aGoodHindiReadingIsConfidentToo() {
+        val text = "\u0906\u091c \u0915\u093e \u0915\u093e\u092e \u092a\u0942\u0930\u093e \u0915\u0930\u094b"
+
+        assertTrue(RotationPolicy.isConfident(text))
+        assertEquals(emptyList<Int>(), RotationPolicy.plan(text))
+    }
+
+    @Test
+    fun aWeakUprightReadingFallsBackToTheOtherAngles() {
+        assertEquals(listOf(90, 180, 270), RotationPolicy.plan("| — . ' ' · | ."))
+        assertEquals(listOf(90, 180, 270), RotationPolicy.plan(""))
+        assertEquals(listOf(90, 180, 270), RotationPolicy.plan("   "))
+    }
+
+    @Test
+    fun aShortUprightReadingIsNotTrustedOnItsOwn() {
+        // Seven letters is under the threshold, so this still tries the other angles.
+        assertEquals(listOf(90, 180, 270), RotationPolicy.plan("Paid ok"))
+        assertFalse(RotationPolicy.isConfident("Paid ok"))
+    }
+
+    @Test
+    fun mostlyPunctuationIsNotConfidentEvenWhenLong() {
+        val noisy = "a. b. c. d. e. f. g. h. i. j. . . . . . . . . . ."
+
+        assertFalse(RotationPolicy.isConfident(noisy))
+        assertEquals(listOf(90, 180, 270), RotationPolicy.plan(noisy))
+    }
+
+    @Test
+    fun blankTextIsNeverConfident() {
+        assertFalse(RotationPolicy.isConfident(""))
+        assertFalse(RotationPolicy.isConfident(" \n\t "))
     }
 
     @Test

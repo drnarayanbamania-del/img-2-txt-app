@@ -23,9 +23,10 @@ Implemented, matching the released app's data model:
   results (Devanagari lines from one, Latin from the other, with the released app's
   `merged * 2 >= max(...)` guard), then save the scan with word and character counts and its
   language hint (`hi` when the page has Devanagari, else `en`);
-- a photo taken at any angle is read at all four rotations and the reading with the most
-  letters and digits wins (`RotationPolicy`), so a sideways or upside-down page still comes
-  back as text rather than punctuation;
+- a photo taken at any angle still works, without slowing every page: the page is read
+  upright first and kept when that reading is confident (enough letters/marks, mostly text);
+  only a weak upright reading tries 90°, 180° and 270°, and the best of those wins
+  (`RotationPolicy`). A normal page costs one pass, a sideways one four;
 - the page's layout is kept: lines that sit on the same visual row stay on one output line
   with their cells separated by ` | `, in left-to-right order (`LayoutFormatter`), so a table
   or a two-column page reads row by row instead of collapsing into a paragraph; the row text
@@ -75,7 +76,7 @@ Gradle 8.9 — the minimum for AGP 8.7.3. On Windows use `gradlew.bat assembleDe
 
 ## Tests
 
-`./gradlew testDebugUnitTest` runs 90 unit tests. The OCR engine itself is behind
+`./gradlew testDebugUnitTest` runs 96 unit tests. The OCR engine itself is behind
 `OcrEngine`, so everything above it (repositories, batch) is tested with fakes; the merge
 rule, the row/column layout and the rotation choice have their own pure JVM tests in
 `ScriptMergerTest`, `LayoutFormatterTest` and `RotationPolicyTest`.

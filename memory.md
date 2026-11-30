@@ -191,6 +191,11 @@ and the same debug key `9246af75…`, so it updates that install in place. Confi
 dex contains `RotationPolicy`/`LayoutFormatter`/`postRotate`, re-downloaded the asset and the
 hash matched.
 
+**Replaced again** with the rotation fast path: same tag/name, 46,519,518 bytes, sha256
+`f88ff47eea5215dc67f00d6d6ae56f55feeebc796f29b698cd9741d697e7f98d`; dex contains
+`isConfident`/`FALLBACK_ROTATIONS`/`CONFIDENT_MIN_RATIO`, re-downloaded hash matched, notes
+updated to describe the fast path.
+
 ### 2026-11-30 — OCR moved on device (backend and apiBaseUrl removed)
 
 Scanning no longer calls a server. `core/ocr/` holds the pipeline:
@@ -204,11 +209,14 @@ Scanning no longer calls a server. `core/ocr/` holds the pipeline:
   only when `merged * 2 >= max(latin, deva)`; otherwise the longer single result wins.
   `hintLanguage` gives `hi` when the page has Devanagari, else `en`. `mergeLines` returns
   the ordered lines so the layout step can see their boxes.
-- `RotationPolicy` (pure Kotlin, `RotationPolicyTest`) picks the angle: all four rotations
-  (`0, 90, 180, 270`, upright first) are read by both models and the reading with the most
-  letters/digits wins, ties going to the less rotated one. This is the released app's retry
-  (`j3/o.b`), whose score was a letter count too. Cost: 4 rotations × 2 models per page, so
-  a 20-page batch does 160 recognitions — slower, but a sideways photo now works.
+- `RotationPolicy` (pure Kotlin, `RotationPolicyTest`) picks the angle. Fast path: the page
+  is read upright first and, when that reading is confident (`>= 8` readable characters and
+  `>= 60%` of the visible characters), it is kept and nothing else is tried — one pass for a
+  normal page instead of four. A weak upright reading tries `FALLBACK_ROTATIONS`
+  (`90, 180, 270`) and the most readable reading wins, ties to the less rotated one (the
+  released app's `j3/o.b` retry). `score` counts letters, digits **and combining marks** —
+  matras are not letters, so counting only letters made every Hindi page look weak and
+  always rotate. Worst case stays 4 rotations × 2 models.
 - `LayoutFormatter` (pure Kotlin, `LayoutFormatterTest`) keeps the page's shape: lines whose
   vertical bands overlap by at least half the shorter height are one visual row, each row is
   ordered left to right, cells are joined with ` | ` and rows with a newline. A line with no

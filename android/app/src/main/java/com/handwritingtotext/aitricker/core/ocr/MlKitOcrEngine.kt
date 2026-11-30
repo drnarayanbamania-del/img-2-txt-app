@@ -18,10 +18,10 @@ class OcrEngineException(message: String) : Exception(message)
  * Reads a page with both bundled ML Kit models — Latin and Devanagari — and merges them, so a
  * page that mixes Hindi and English keeps both. Nothing leaves the device.
  *
- * A photo can be taken at any angle, so every page is read at all four rotations and the
- * reading with the most recognisable characters wins ([RotationPolicy]). That is what the
- * released app did, and it is the only way a sideways photo comes back as a sentence instead
- * of a line of punctuation.
+ * A photo can be taken at any angle. The page is read upright first; if that reading looks
+ * like real text it is kept and no rotation is tried ([RotationPolicy.isConfident]), which is
+ * what keeps a long batch quick. A weak upright reading falls back to 90°, 180° and 270°,
+ * and the reading with the most recognisable characters wins — the released app's retry.
  *
  * The recognisers are created on first use: ML Kit needs an initialised application context,
  * which is not available when the container is constructed in tests.
@@ -34,15 +34,26 @@ class MlKitOcrEngine : OcrEngine {
     override suspend fun recognize(bitmap: Bitmap): OcrResult {
         val candidates = mutableListOf<RotationPolicy.Candidate>()
 
-        for (rotation in RotationPolicy.ROTATIONS) {
-            val upright = rotated(bitmap, rotation)
+        val uprightText = readPage(bitmap)
+        if (uprightText.isNotEmpty()) {
+            candidates += RotationPolicy.Candidate(text = uprightText, rotation = 0)
+        }
+        if (RotationPolicy.isConfident(uprightText)) {
+            return OcrResult(
+                text = uprightText,
+                language = ScriptMerger.hintLanguage(uprightText),
+            )
+        }
+
+        for (rotation in RotationPolicy.plan(uprightText)) {
+            val turned = rotated(bitmap, rotation)
             try {
-                val text = readPage(upright)
+                val text = readPage(turned)
                 if (text.isNotEmpty()) {
                     candidates += RotationPolicy.Candidate(text = text, rotation = rotation)
                 }
             } finally {
-                if (upright !== bitmap && !upright.isRecycled) upright.recycle()
+                if (turned !== bitmap && !turned.isRecycled) turned.recycle()
             }
         }
 
