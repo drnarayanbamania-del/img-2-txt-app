@@ -95,6 +95,7 @@ The shipped OCR is ML Kit text recognition plus Gemini calls straight from the a
 - Guards: requires a ZIP header, refuses swapped arguments (the arm64 input must not contain `lib/armeabi-v7a/`), warns if the universal build has no v7a libs, and fails without writing if any expected markup pattern is missing. `--dry-run` prints the report and writes nothing.
 - Published names are canonical (`handwriting-ocr-<version>-mlkit-arm64-v8a.apk`, `…-universal.apk`); upload the builds under those names or the page links will 404.
 - Checked on a throwaway copy of the page (v0.1.0 → v0.2.0); `public/index.html` was deliberately left at `v0.1.0`.
+- `--verify` reads the version, filenames, sizes, hashes and links off the page, downloads both release assets and compares the real byte count (and the displayed MB), the SHA-256, the copy-button hash and the release tag against the badge. It never writes, prints `ok`/`MISMATCH` per field, and exits 1 on any problem. Verified against the live `v0.1.0` assets (both match) and against a local server serving tampered files plus a missing asset.
 
 ### 2026-11-30 — admin PIN change handed to an owner rebuild
 

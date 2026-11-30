@@ -9,6 +9,8 @@
  *   --build N          build number shown in the badge; omitted = badge without one
  *   --html PATH        page to rewrite (default: public/index.html)
  *   --dry-run          print what would change, write nothing
+ *   --verify           download the assets the page links to and check their real
+ *                      sizes and SHA-256 against the page; edits nothing
  *
  * The two inputs are the signed builds, in that order: the arm64-v8a-only APK
  * first, the universal (armeabi-v7a + arm64-v8a) APK second. Files are published
@@ -24,7 +26,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 
-const USAGE = `Usage: node scripts/update-release.mjs <arm64.apk> <universal.apk> --version vX.Y.Z [--build N] [--html public/index.html] [--dry-run]`;
+const USAGE = `Usage: node scripts/update-release.mjs <arm64.apk> <universal.apk> --version vX.Y.Z [--build N] [--html public/index.html] [--dry-run]
+       node scripts/update-release.mjs --verify [--html public/index.html]`;
 
 function fail(message) {
   console.error(`error: ${message}`);
@@ -38,7 +41,7 @@ function warn(message) {
 // ---- arguments ------------------------------------------------------------
 
 const files = [];
-const opts = { version: null, build: null, html: 'public/index.html', dryRun: false };
+const opts = { version: null, build: null, html: 'public/index.html', dryRun: false, verify: false };
 
 for (let i = 0; i < process.argv.length - 2; i++) {
   const arg = process.argv[i + 2];
@@ -46,11 +49,18 @@ for (let i = 0; i < process.argv.length - 2; i++) {
   else if (arg === '--build') opts.build = process.argv[i++ + 3] ?? null;
   else if (arg === '--html') opts.html = process.argv[i++ + 3] ?? null;
   else if (arg === '--dry-run') opts.dryRun = true;
+  else if (arg === '--verify') opts.verify = true;
   else if (arg === '--help' || arg === '-h') {
     console.log(USAGE);
     process.exit(0);
   } else if (arg.startsWith('-')) fail(`unknown option ${arg}`);
   else files.push(arg);
+}
+
+if (opts.verify) {
+  if (files.length) fail(`--verify takes no APK paths\n${USAGE}`);
+  if (opts.version) warn('--version is ignored in --verify mode; the page decides which release to check');
+  process.exit((await verifyPage()) > 0 ? 1 : 0);
 }
 
 if (files.length !== 2) fail(`need exactly two APK paths (arm64 first, universal second)\n${USAGE}`);
@@ -159,7 +169,9 @@ replaceMatches(
   () => `<span class="badge">signed release build · ${tag}${build ? ` (build ${build})` : ''}</span>`,
 );
 
-const fmtBytes = (n) => n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+function fmtBytes(n) {
+  return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
 replaceMatches('size line', /\d{1,3}(?:,\d{3})* bytes \([\d.]+ MB\)/g, 2, ([whole], index) => {
   const apk = index === 0 ? arm64 : universal;
   return `${fmtBytes(apk.size)} bytes (${(apk.size / 1048576).toFixed(1)} MB)`;
@@ -198,3 +210,109 @@ for (const change of changes) console.log(`  ${change}`);
 console.log(`\nUpload both files to the GitHub release ${tag} with exactly these names:`);
 console.log(`  ${arm64.name}`);
 console.log(`  ${universal.name}`);
+
+// ---- verify mode ----------------------------------------------------------
+
+/**
+ * Reads the two download options off the page, downloads what they link to and
+ * compares the real byte count and SHA-256 with what the page claims. Never
+ * writes. Returns the number of problems found.
+ */
+async function verifyPage() {
+  let html;
+  try {
+    html = readFileSync(opts.html, 'utf8');
+  } catch {
+    fail(`cannot read ${opts.html}`);
+  }
+
+  const badge = (html.match(/<span class="badge">([^<]*)<\/span>/) ?? [])[1];
+  const pageVersion = (badge?.match(/v(\d+(?:\.\d+)+)/) ?? [])[1];
+  if (!pageVersion) fail(`could not read the version badge in ${opts.html}`);
+
+  const blocks = html.split('<div class="opt">');
+  if (blocks.length !== 3) fail(`expected 2 download options in ${opts.html}, found ${blocks.length - 1}`);
+
+  const entries = [['arm64', blocks[1]], ['universal', blocks[2]]].map(([variant, block]) => {
+    const name = (block.match(/<span class="hash">(handwriting[^<]*\.apk)<\/span>/) ?? [])[1];
+    const size = block.match(/(\d{1,3}(?:,\d{3})*) bytes \(([\d.]+) MB\)/) ?? [];
+    const hash = (block.match(/<span class="hash">sha256 ([0-9a-f]{64})<\/span>/) ?? [])[1];
+    const copy = (block.match(/data-copy="([0-9a-f]{64})"/) ?? [])[1];
+    const href = (block.match(/<a class="dl[^"]*" href="([^"]+)"/) ?? [])[1];
+    if (!name || !size[1] || !hash || !copy || !href) {
+      fail(`could not read the ${variant} download option in ${opts.html}`);
+    }
+    return {
+      variant,
+      name,
+      bytes: Number(size[1].replace(/,/g, '')),
+      mb: size[2],
+      hash,
+      copy,
+      href,
+      tag: (href.match(/releases\/download\/(v[^/]+)\//) ?? [])[1],
+    };
+  });
+
+  let problems = 0;
+
+  console.log(`\n${opts.html} shows ${badge}`);
+
+  const tags = [...new Set(entries.map((entry) => entry.tag))];
+  if (tags.length === 1 && tags[0] === `v${pageVersion}`) {
+    console.log(`release tag ok: both links point at ${tags[0]}`);
+  } else {
+    problems++;
+    console.log(`release tag MISMATCH — badge says v${pageVersion}, links point at ${tags.map((t) => t ?? 'no release URL').join(', ')}`);
+  }
+
+  for (const entry of entries) {
+    console.log(`\n${entry.variant}  ${entry.name}`);
+    console.log(`  ${entry.href}`);
+
+    let response;
+    try {
+      response = await fetch(entry.href, { redirect: 'follow' });
+    } catch (error) {
+      problems++;
+      console.log(`  download FAILED — ${error.message}`);
+      continue;
+    }
+    if (!response.ok) {
+      problems++;
+      console.log(`  download FAILED — HTTP ${response.status}`);
+      continue;
+    }
+
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const actualHash = createHash('sha256').update(bytes).digest('hex');
+    const actualMb = (bytes.length / 1048576).toFixed(1);
+    const sizeOk = bytes.length === entry.bytes && actualMb === entry.mb;
+
+    console.log(`  HTTP ${response.status} · ${fmtBytes(bytes.length)} bytes (${actualMb} MB)`);
+    if (sizeOk) {
+      console.log(`  size   ok (page: ${fmtBytes(entry.bytes)} bytes, ${entry.mb} MB)`);
+    } else {
+      problems++;
+      console.log(`  size   MISMATCH — page: ${fmtBytes(entry.bytes)} bytes (${entry.mb} MB), asset: ${fmtBytes(bytes.length)} bytes (${actualMb} MB)`);
+    }
+
+    if (entry.hash !== entry.copy) {
+      problems++;
+      console.log(`  sha256 MISMATCH — the copy button holds a different hash (${entry.copy})`);
+    }
+    if (actualHash === entry.hash) {
+      console.log(`  sha256 ok (${actualHash})`);
+    } else {
+      problems++;
+      console.log('  sha256 MISMATCH');
+      console.log(`    page   ${entry.hash}`);
+      console.log(`    asset  ${actualHash}`);
+    }
+  }
+
+  console.log('');
+  if (problems === 0) console.log(`all ${entries.length} assets match ${opts.html}`);
+  else console.log(`${problems} problem${problems === 1 ? '' : 's'} found — ${opts.html} was not changed`);
+  return problems;
+}
