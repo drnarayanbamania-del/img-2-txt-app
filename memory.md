@@ -91,7 +91,8 @@ The shipped OCR is ML Kit text recognition plus Gemini calls straight from the a
 ### 2026-11-30 — `scripts/patch-admin-pin.mjs` and unsigned `141279` builds
 
 - `bun scripts/patch-admin-pin.mjs <apk> --to 141279 [--from 246810] [--out path]` replaces the 6-digit PIN in `classes.dex` (byte 4471038 in both release builds, single occurrence), recomputes the dex SHA-1 (offset 12, over bytes 32..end) and adler32 (offset 8, over bytes 12..end), and repacks the ZIP: every other entry's compressed bytes, CRC, name, time and attributes are copied verbatim, stored entries are aligned to 4 bytes (`.so` to 4096), and the data-descriptor flag is cleared.
-- Produced `out/*-pin141279-unsigned.apk` for both `v0.1.0` builds (`out/` is gitignored): `unzip -t` clean, 488 / 483 other entries byte-identical after full extraction, new PIN present exactly once, old PIN gone, dex signature and checksum recomputed and valid.
+- Produced `out/*-pin141279-unsigned.apk` for both `v0.1.0` builds (`out/` is gitignored): `unzip -t` clean, 487 / 482 other entries byte-identical after full extraction, new PIN present exactly once, old PIN gone, dex signature and checksum recomputed and valid. Universal `sha256 689e7f6fe14dd8bf066e0254d280f79540b6d8fb80023204113fa9a9ce030bef`, arm64 `sha256 2f6e3e210ad6bd95d6cd1271bf23e5071d2d609b3fa270d44e518c3ac9e9a0d0`.
+- The script verifies the rebuilt ZIP in memory (entry metadata, raw bytes, alignment, dex round-trip) before writing, so a failed check leaves no file behind; it also refuses a compressed `resources.arsc` and ZIP64 inputs.
 - The artifacts are **unsigned** and cannot install until signed with the release key (alias `handwriting`, cert `31223a27…a8acf7`) by a machine that has a JDK and Android build-tools; `versionCode` stays 23.
 
 ### 2026-11-30 — `scripts/update-release.mjs` for publishing a build
