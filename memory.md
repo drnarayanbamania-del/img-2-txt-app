@@ -197,6 +197,11 @@ Scanning no longer calls a server. `core/ocr/` holds the pipeline:
   only when `merged * 2 >= max(latin, deva)`; otherwise the longer single result wins.
   `hintLanguage` gives `hi` when the page has Devanagari, else `en`. `mergeLines` returns
   the ordered lines so the layout step can see their boxes.
+- `RotationPolicy` (pure Kotlin, `RotationPolicyTest`) picks the angle: all four rotations
+  (`0, 90, 180, 270`, upright first) are read by both models and the reading with the most
+  letters/digits wins, ties going to the less rotated one. This is the released app's retry
+  (`j3/o.b`), whose score was a letter count too. Cost: 4 rotations × 2 models per page, so
+  a 20-page batch does 160 recognitions — slower, but a sideways photo now works.
 - `LayoutFormatter` (pure Kotlin, `LayoutFormatterTest`) keeps the page's shape: lines whose
   vertical bands overlap by at least half the shorter height are one visual row, each row is
   ordered left to right, cells are joined with ` | ` and rows with a newline. A line with no
@@ -214,13 +219,13 @@ google-services, Retrofit/OkHttp and Firebase App Check; Gson stays for backups.
 workflows lost the `apiBaseUrl` input and validation step; the release workflow only asks
 for `abiFilter`, `tag`, `prerelease`.
 
-Verified: `:app:testDebugUnitTest` → 82 tests, 0 failures (9 merge cases + 11 layout cases
-are new, and the repository/batch tests now cover the mixed page and the reader's failure
-path instead of the old HTTP fakes);
+Verified: `:app:testDebugUnitTest` → 90 tests, 0 failures (11 merge cases, 9 layout cases and
+8 rotation cases, and the repository/batch tests cover the mixed page and the reader's
+failure path instead of the old HTTP fakes);
 `:app:assembleDebug -PabiFilter=arm64-v8a` → `app-debug.apk` 46,519,518 B (grew from ~30 MB
 because both OCR models are bundled). Not verifiable here: real recognition quality, the
-merge and the row/column layout on a photographed table, and whether ML Kit reads a rotated
-photo — no device.
+merge, the row/column layout on a photographed table, the rotation choice on real photos,
+and whether ML Kit reads a rotated photo at all — no device.
 
 ### 2026-11-30 — the OCR backend host is not recoverable from this repo (checked)
 
