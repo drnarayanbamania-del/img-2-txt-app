@@ -49,6 +49,17 @@ object TranslationLanguages {
     fun labelOf(code: String): String = find(code)?.label ?: code
 
     /**
+     * Maps a detected tag onto a supported code: `hi`, `hi-IN` and `HI` all give `hi`;
+     * an unsupported or undetermined tag gives null.
+     */
+    fun matchSupported(tag: String?): String? {
+        val raw = tag?.trim()?.lowercase().orEmpty()
+        if (raw.isEmpty()) return null
+        val primary = raw.substringBefore('-').substringBefore('_')
+        return find(primary)?.code
+    }
+
+    /**
      * The app is Indian, so Hindi is suggested first; otherwise the first language that is
      * not the source, so picking a target always changes something.
      */
@@ -58,12 +69,6 @@ object TranslationLanguages {
         return SUPPORTED.first { it.code != "hi" }.code
     }
 
-    /** A scan's stored language may be an unsupported code; translation needs a real one. */
-    fun sourceFor(storedLanguage: String?): String {
-        val code = storedLanguage?.trim()?.lowercase().orEmpty()
-        if (code.isEmpty()) return SOURCE_FALLBACK
-        // "en-US" style values fall back to their primary subtag.
-        val primary = code.substringBefore('-').substringBefore('_')
-        return if (isSupported(primary)) primary else SOURCE_FALLBACK
-    }
+    /** A detected or stored language may be unsupported; translation needs a real one. */
+    fun sourceFor(storedLanguage: String?): String = matchSupported(storedLanguage) ?: SOURCE_FALLBACK
 }

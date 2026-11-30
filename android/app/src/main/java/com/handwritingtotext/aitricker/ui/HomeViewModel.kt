@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.handwritingtotext.aitricker.core.document.PdfExporter
 import com.handwritingtotext.aitricker.core.network.model.OcrStatusResponse
+import com.handwritingtotext.aitricker.core.translate.TranslationLanguages
 import com.handwritingtotext.aitricker.data.db.FolderSummary
 import com.handwritingtotext.aitricker.data.db.ScanEntity
 import com.handwritingtotext.aitricker.data.repository.BackupRepository
@@ -31,8 +32,10 @@ data class HomeUiState(
     /** Text shown in the editor; also the text "Copy" and "Share" act on. */
     val draft: String = "",
     val draftScanId: Long? = null,
-    /** Language the OCR service reported for the draft; the translation source. */
+    /** Language the OCR service reported for the draft; the fallback translation source. */
     val draftLanguage: String = "en",
+    /** What ML Kit identified from the draft itself; preferred over [draftLanguage]. */
+    val detectedLanguage: String? = null,
     val translateTarget: String? = null,
     val translatedText: String? = null,
     val isTranslating: Boolean = false,
@@ -86,9 +89,27 @@ class HomeViewModel(
                 draft = scan.extractedText,
                 draftScanId = scan.id,
                 draftLanguage = scan.language,
+                detectedLanguage = null,
                 translateTarget = null,
                 translatedText = null,
             )
+        }
+        detectLanguage(scan.extractedText)
+    }
+
+    /**
+     * Identifies the text's own language and moves the picker's default accordingly, so the
+     * suggestion does not depend on whatever language the OCR service reported.
+     */
+    private fun detectLanguage(text: String) {
+        viewModelScope.launch {
+            val detected = translator.detect(text)
+            _state.update {
+                it.copy(
+                    detectedLanguage = detected,
+                    translateTarget = detected?.let(TranslationLanguages::defaultTargetFor),
+                )
+            }
         }
     }
 
@@ -113,7 +134,8 @@ class HomeViewModel(
             _state.update {
                 it.copy(isTranslating = true, translateTarget = targetCode, translatedText = null)
             }
-            runCatching { translator.translate(text, _state.value.draftLanguage, targetCode) }
+            val source = _state.value.detectedLanguage ?: _state.value.draftLanguage
+            runCatching { translator.translate(text, source, targetCode) }
                 .onSuccess { translation ->
                     _state.update {
                         if (translation.unchanged) {
@@ -146,6 +168,8 @@ class HomeViewModel(
         val updated = scans.updateText(id, _state.value.draft)
             ?: throw OcrException("That scan was deleted.")
         _state.update { it.copy(draft = updated.extractedText, message = "Saved.") }
+        // An edit can change the language (a pasted Hindi line, say), so identify again.
+        detectLanguage(updated.extractedText)
     }
 
     fun exportScanPdf(id: Long) = busy("Building the PDF") {

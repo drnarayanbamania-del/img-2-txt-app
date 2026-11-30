@@ -1,5 +1,6 @@
 package com.handwritingtotext.aitricker.data.repository
 
+import com.handwritingtotext.aitricker.core.translate.LanguageIdentifier
 import com.handwritingtotext.aitricker.core.translate.TranslationEngine
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -10,7 +11,8 @@ import java.io.IOException
 class TranslateRepositoryTest {
 
     private val engine = FakeTranslationEngine()
-    private val repository = TranslateRepository(engine)
+    private val identifier = FakeLanguageIdentifier()
+    private val repository = TranslateRepository(engine, identifier)
 
     @Test
     fun preparesTheModelThenTranslates() = runTest {
@@ -90,10 +92,72 @@ class TranslateRepositoryTest {
     }
 
     @Test
-    fun releaseIsForwardedToTheEngine() {
+    fun releaseIsForwardedToBothMlKitClients() {
         repository.release()
 
         assertTrue(engine.released)
+        assertTrue(identifier.released)
+    }
+
+    @Test
+    fun detectsTheLanguageOfTheText() = runTest {
+        identifier.tag = "hi-IN"
+
+        assertEquals("hi", repository.detect("\u0928\u092e\u0938\u094d\u0924\u0947"))
+        assertEquals("\u0928\u092e\u0938\u094d\u0924\u0947", identifier.lastText)
+    }
+
+    @Test
+    fun anUndeterminedOrUnsupportedDetectionGivesNull() = runTest {
+        identifier.tag = "und"
+        assertEquals(null, repository.detect("hello"))
+
+        identifier.tag = "sv"
+        assertEquals(null, repository.detect("hej"))
+    }
+
+    @Test
+    fun aDetectionFailureIsSwallowed() = runTest {
+        identifier.error = IllegalStateException("model busy")
+
+        assertEquals(null, repository.detect("hello"))
+    }
+
+    @Test
+    fun blankTextIsNotSentForDetection() = runTest {
+        identifier.tag = "hi"
+
+        assertEquals(null, repository.detect("   "))
+        assertEquals(null, identifier.lastText)
+    }
+
+    @Test
+    fun theDetectedLanguageCanBeUsedAsTheTranslationSource() = runTest {
+        identifier.tag = "hi"
+        engine.result = "hello"
+
+        val detected = repository.detect("\u0928\u092e\u0938\u094d\u0924\u0947")
+        repository.translate("\u0928\u092e\u0938\u094d\u0924\u0947", detected, "en")
+
+        assertEquals(listOf("hi->en"), engine.prepared)
+    }
+
+    private class FakeLanguageIdentifier : LanguageIdentifier {
+
+        var tag: String? = null
+        var error: Exception? = null
+        var lastText: String? = null
+        var released = false
+
+        override suspend fun identify(text: String): String? {
+            error?.let { throw it }
+            lastText = text
+            return tag
+        }
+
+        override fun release() {
+            released = true
+        }
     }
 
     private class FakeTranslationEngine : TranslationEngine {

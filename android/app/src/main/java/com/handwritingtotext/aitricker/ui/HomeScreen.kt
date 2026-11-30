@@ -417,6 +417,13 @@ private fun DraftCard(
 
             HorizontalDivider()
 
+            Text(
+                text = stringResource(R.string.label_detected) + ": " +
+                    (state.detectedLanguage?.let(TranslationLanguages::labelOf)
+                        ?: stringResource(R.string.value_not_detected)),
+                style = MaterialTheme.typography.bodySmall,
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

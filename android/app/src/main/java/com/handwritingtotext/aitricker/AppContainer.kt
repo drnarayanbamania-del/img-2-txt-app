@@ -3,6 +3,7 @@ package com.handwritingtotext.aitricker
 import android.content.Context
 import com.handwritingtotext.aitricker.core.device.DeviceIdStore
 import com.handwritingtotext.aitricker.core.network.ApiClient
+import com.handwritingtotext.aitricker.core.translate.MlKitLanguageIdentifier
 import com.handwritingtotext.aitricker.core.translate.MlKitTranslationEngine
 import com.handwritingtotext.aitricker.data.db.AppDatabase
 import com.handwritingtotext.aitricker.data.repository.BackupRepository
@@ -45,6 +46,12 @@ class AppContainer(context: Context) {
         folderDao = database.folderDao(),
     )
 
-    /** On-device translation; the ML Kit client is created on first use, not here. */
-    val translateRepository = TranslateRepository(MlKitTranslationEngine())
+    /**
+     * On-device translation plus language identification. The translation client is created
+     * on first use; the identification model is bundled and ready immediately.
+     */
+    val translateRepository = TranslateRepository(
+        engine = MlKitTranslationEngine(),
+        identifier = MlKitLanguageIdentifier(),
+    )
 }

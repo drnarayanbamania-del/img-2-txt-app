@@ -92,6 +92,11 @@ dependencies {
     // offline. minSdk 23 is required, and the module's minSdk is 24.
     implementation("com.google.mlkit:translate:17.0.3")
 
+    // Bundled language identification (~900 KB): detects the recognised text's language
+    // without a download, so the translation source and suggested target are chosen from
+    // the text itself.
+    implementation("com.google.mlkit:language-id:17.0.6")
+
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")

@@ -1,5 +1,6 @@
 package com.handwritingtotext.aitricker.data.repository
 
+import com.handwritingtotext.aitricker.core.translate.LanguageIdentifier
 import com.handwritingtotext.aitricker.core.translate.TranslationEngine
 import com.handwritingtotext.aitricker.core.translate.TranslationLanguages
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +20,24 @@ data class Translation(
  * Decides which language pair to use and turns engine failures into messages a user can
  * act on. The engine downloads the pair's model on first use; later calls run offline.
  */
-class TranslateRepository(private val engine: TranslationEngine) {
+class TranslateRepository(
+    private val engine: TranslationEngine,
+    private val identifier: LanguageIdentifier,
+) {
+
+    /**
+     * The supported language of [text] as ML Kit identifies it, or null when the language is
+     * undetermined, unsupported or detection fails. Detection never breaks a scan.
+     */
+    suspend fun detect(text: String): String? {
+        val body = text.trim()
+        if (body.isEmpty()) return null
+        return withContext(Dispatchers.IO) {
+            runCatching { identifier.identify(body) }
+                .getOrNull()
+                ?.let { TranslationLanguages.matchSupported(it) }
+        }
+    }
 
     suspend fun translate(
         text: String,
@@ -55,6 +73,9 @@ class TranslateRepository(private val engine: TranslationEngine) {
         }
     }
 
-    /** Frees the ML Kit client; the next translation opens a new one. */
-    fun release() = engine.release()
+    /** Frees the ML Kit clients; the next translation or detection opens new ones. */
+    fun release() {
+        engine.release()
+        identifier.release()
+    }
 }

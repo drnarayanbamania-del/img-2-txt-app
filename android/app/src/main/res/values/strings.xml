@@ -18,6 +18,8 @@
     <string name="label_folders">Folders</string>
     <string name="label_trash">Trash</string>
     <string name="label_translate_to">Translate to</string>
+    <string name="label_detected">Detected language</string>
+    <string name="value_not_detected">not detected</string>
     <string name="label_translation">Translation</string>
     <string name="note_translation_download">The first use of a language needs one internet download (about 30 MB); after that it translates offline.</string>
     <string name="label_status">Usage</string>

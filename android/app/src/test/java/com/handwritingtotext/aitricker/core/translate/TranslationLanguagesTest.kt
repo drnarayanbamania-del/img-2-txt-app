@@ -55,6 +55,18 @@ class TranslationLanguagesTest {
     }
 
     @Test
+    fun matchesDetectedTagsToSupportedCodes() {
+        assertEquals("hi", TranslationLanguages.matchSupported("hi"))
+        assertEquals("hi", TranslationLanguages.matchSupported("hi-IN"))
+        assertEquals("en", TranslationLanguages.matchSupported("en_US"))
+        assertEquals("zh", TranslationLanguages.matchSupported("ZH"))
+        assertNull(TranslationLanguages.matchSupported("und"))
+        assertNull(TranslationLanguages.matchSupported("sv"))
+        assertNull(TranslationLanguages.matchSupported(null))
+        assertNull(TranslationLanguages.matchSupported("  "))
+    }
+
+    @Test
     fun normalisesTheStoredScanLanguage() {
         assertEquals("en", TranslationLanguages.sourceFor("en"))
         assertEquals("en", TranslationLanguages.sourceFor("en-US"))

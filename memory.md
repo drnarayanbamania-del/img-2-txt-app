@@ -109,6 +109,38 @@ rendering. `TranslateLanguage` accepts the bare BCP-47 codes used here (the docs
 `TranslateLanguage.ENGLISH` etc., which are those same strings), so no `fromLanguageTag`
 conversion is needed.
 
+### 2026-11-30 — language identification feeds the translation source and picker
+
+`com.google.mlkit:language-id:17.0.6` added (bundled model, ~900 KB, minSdk 23 — no
+download, works offline immediately; the Play-Services variant would need the
+`com.google.mlkit.vision.DEPENDENCIES=langid` meta-data).
+
+- `core/translate/LanguageIdentifier.kt` seam + `MlKitLanguageIdentifier` (default
+  confidence threshold 0.5, `und` mapped to null, 30 s timeout, `close()` on release).
+- `TranslationLanguages.matchSupported(tag)`: `hi`, `hi-IN`, `HI`, `en_US` → supported code;
+  `und`, unsupported tags and blanks → null. `sourceFor` now just delegates to it.
+- `TranslateRepository.detect(text)`: trims, identifies, maps to a supported code, swallows
+  detector failures (detection must never break a scan). It now takes
+  `(engine, identifier)`; `release()` frees both ML Kit clients.
+- `HomeViewModel`: new `detectedLanguage` in the state; detection runs after OCR and after
+  an edit is saved; the picker's default becomes `defaultTargetFor(detected)` (Hindi unless
+  the text is Hindi); `translateTo` uses `detectedLanguage ?: draftLanguage` as the source.
+- UI: "Detected language: X" line above the picker ("not detected" when ML Kit returns
+  und/unsupported). Batch pages still have no draft, so nothing is detected for them.
+
+- Gotcha hit on the way: creating the ML Kit client in `MlKitLanguageIdentifier`'s
+  constructor made every Robolectric test crash (`IllegalStateException: MlKitContext has
+  not been initialized`) because `AppContainer` is built in `Application.onCreate`. The
+  client is now created lazily on first `identify()`; keep it that way for any new ML Kit
+  client.
+
+Verified: full unit suite passes, 58 tests / 0 failures (new cases: tag matching incl.
+region/underscore/`und`, `detect` mapping, unsupported and undetermined results, swallowed
+detection failure, blank text never sent, detected language used as the translation
+source, both clients released).
+Not verified without a device: that ML Kit actually identifies a real Hindi/English page,
+what confidence real handwriting produces, and the UI line's rendering.
+
 ### 2026-11-30 — competitor listing checked, its features built into `android/`
 
 Checked the Play listing the owner pointed at — **Handwriting to Text: AI OCR** by AiTricker,

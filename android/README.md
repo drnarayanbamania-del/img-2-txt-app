@@ -25,14 +25,17 @@ Implemented, matching the released app's data model:
 - on-device translation via ML Kit (`com.google.mlkit:translate`): 25 languages in a
   picker, the language pair's model downloads once (about 30 MB, needs internet that once)
   and translates offline afterwards, with copy/share of the result;
+- language identification via ML Kit (`com.google.mlkit:language-id`, bundled, ~900 KB): the
+  recognised text's language is detected on device, shown as "Detected language", used as
+  the translation source and used to preselect the picker (Hindi when the text is not
+  Hindi); detection failure simply falls back to the OCR service's language;
 - trash with restore, deleted scans and folders purged after 30 days;
 - JSON backup and restore of every scan and folder;
 - Compose home screen: tier/usage card, folders, scans, trash, backup buttons;
 - Firebase App Check (`X-Firebase-AppCheck`) so the real backend accepts requests.
 
-Not implemented yet: purchase verification, flip-book screens, auto language detection
-(the OCR service's language is used as the translation source), OCR language picker in the
-UI, folder renaming, sync/upload to another device.
+Not implemented yet: purchase verification, flip-book screens, an OCR language picker in
+the UI, folder renaming, sync/upload to another device.
 
 ## Building
 
