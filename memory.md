@@ -171,6 +171,30 @@ runs `MIGRATION_5_6` against it, asserting the column appears, old rows survive 
 value and the column accepts a write). Not verified without a device: ML Kit's real
 accuracy/confidence on handwritten pages and how the new language line renders.
 
+### 2026-11-30 — debug APK published for phone testing
+
+Built the `android/` reconstruction with the SDK in `out/tools/sdk`:
+`./gradlew --no-daemon :app:assembleDebug` (3m 37s, needs `JAVA_HOME` and `local.properties`
+with a forward-slash `sdk.dir`). Output: 79,760,003 bytes.
+
+- Package `com.handwritingtotext`, `versionCode` 23, `versionName` 0.1.0, minSdk 24,
+  targetSdk 35, `INTERNET` only (no CAMERA — capture goes through `ACTION_IMAGE_CAPTURE`).
+- Signed with the machine's **Android debug key**
+  (`SHA-256 9246af759dcdf471cc5952cc928867f37c57f4caa3b2709eede2b30677e6e2cd`), so only a build
+  from this machine can update it. It installs **alongside** the released
+  `com.handwritingocr` app.
+- Published as a **pre-release** (not “latest”), leaving `v0.1.0` and the download page alone:
+  tag `debug-2026-11-30`, release id `463695277`,
+  `https://github.com/drnarayanbamania-del/img-2-txt-app/releases/download/debug-2026-11-30/handwriting-to-text-0.1.0-debug.apk`
+- SHA-256 `0fa3b852a7ee088e1d1aebd1e19bdac25d1de4f7ebd057d6e5ff4fbf3c3c7143`; re-downloaded
+  from the release and compared byte for byte (`200`, `application/vnd.android.package-archive`,
+  identical).
+- `out/apk/publish.mjs` (gitignored, run with `GH_TOKEN` from `git credential fill`) creates
+  or reuses the release and uploads the asset.
+- The build has the placeholder `apiBaseUrl`, so scanning cannot work; detection and
+  translation are reachable through the **Paste text** editor, which is why that came first.
+- `public/index.html` still links only the shipped `v0.1.0` builds.
+
 ### 2026-11-30 — text can be typed or pasted into the editor
 
 The OCR backend host is still unknown, so scanning cannot be tried on a phone and therefore
