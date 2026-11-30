@@ -171,6 +171,32 @@ runs `MIGRATION_5_6` against it, asserting the column appears, old rows survive 
 value and the column accepts a write). Not verified without a device: ML Kit's real
 accuracy/confidence on handwritten pages and how the new language line renders.
 
+### 2026-11-30 — the OCR backend host is not recoverable from this repo (checked)
+
+Searched for the backend host so `apiBaseUrl` could be filled in. **It is not here, and the
+distributed APK never had it:**
+
+- `out/handwriting-ocr-0.1.0-mlkit-universal.apk` → `classes.dex` has no `cloudfunctions`,
+  `firebaseapp`, `run.app`, `functions.net`, `onrender`, `herokuapp`, `workers.dev`,
+  `execute-api` string, no `AIza…` API key, no `us-central1`/`asia-south1` region literal, no
+  `X-Firebase-AppCheck` or `PROJECT_ID`/`BASE_URL` constant. The only non-Google URLs in it
+  are `https://generativelanguage.googleapis.com/` (Gemini, set in `d3/f`), the ML Kit
+  translate download hosts, issuetracker/gson links and `play.google.com`.
+- `resources.arsc`, the extracted APK tree and the manifest carry no `https://` string, no
+  `google_app_id`, no project id, no App Check meta-data. There is no `google-services.json`
+  in the repo either.
+- The six JSON endpoints the reconstruction models (`ocrScan`, `ocrStatus`, `batchScan`,
+  `flipBookCreate`, `pdfExport`, `verifyPurchase`) appear **0 times** in that dex; they belong
+  to the *other* build, the Play app `com.handwritingtotext.aitricker`, whose decompile
+  `android-reference/README.md` says was exported to `Desktop/HandwritingOCR-Decompiled`
+  (outside this repo; only 24 files were copied here and none contain a host).
+- No host in any repo file or in git history (`git log -S` for `cloudfunctions`/`apiBaseUrl`
+  finds only the placeholder plumbing and the App Check commit).
+
+Consequence: `apiBaseUrl` has to come from outside the repo — the real backend, or the Play
+app's traffic. The shipped `com.handwritingocr` APK does OCR on device (ML Kit) plus Gemini,
+so it needs no host; only this reconstruction's `/ocrScan` path does.
+
 ### 2026-11-30 — release workflow takes the OCR backend host
 
 `.github/workflows/release.yml` (**Android release APK**) is new. `.github/workflows/android.yml`
