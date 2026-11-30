@@ -70,7 +70,7 @@ Notes:
 
 - **Play Billing is dead on a sideloaded APK.** The app declares `com.android.vending.BILLING` and ships Play Billing 7.1.1, which cannot work outside a Play install; the purchase path will fail for everyone using this download page.
 - The release is created by hand after each app build — nothing in CI uploads assets yet, so a new version needs the same manual upload steps (and a fresh tag).
-- Page has no copy-to-clipboard buttons for the SHA-256 values or filenames.
+- The page's copy buttons rely on `navigator.clipboard` with an `execCommand` fallback; both paths need an actual device/browser check after any markup change.
 
 ## Conventions
 
