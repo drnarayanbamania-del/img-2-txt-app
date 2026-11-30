@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.handwritingtotext.aitricker.core.document.PdfExporter
-import com.handwritingtotext.aitricker.core.network.model.OcrStatusResponse
 import com.handwritingtotext.aitricker.core.translate.TranslationLanguages
 import com.handwritingtotext.aitricker.data.db.FolderSummary
 import com.handwritingtotext.aitricker.data.db.ScanEntity
@@ -25,7 +24,6 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 data class HomeUiState(
-    val status: OcrStatusResponse? = null,
     val scans: List<ScanEntity> = emptyList(),
     val folders: List<FolderSummary> = emptyList(),
     val trash: List<ScanEntity> = emptyList(),
@@ -36,7 +34,7 @@ data class HomeUiState(
     val draftScanId: Long? = null,
     /** True while the editor is open, including a pasted draft that has no scan yet. */
     val isDraftOpen: Boolean = false,
-    /** Language the OCR service reported for the draft; the fallback translation source. */
+    /** Language the on-device reader reported for the draft; the fallback translation source. */
     val draftLanguage: String = "en",
     /** What ML Kit identified from the draft itself; preferred over [draftLanguage]. */
     val detectedLanguage: String? = null,
@@ -73,19 +71,10 @@ class HomeViewModel(
         viewModelScope.launch {
             folders.observeSummaries().collect { list -> _state.update { it.copy(folders = list) } }
         }
-        refreshStatus()
         viewModelScope.launch {
             // The 30-day trash window is enforced on launch, not on a timer.
             runCatching { scans.purgeExpiredTrash() }
             runCatching { folders.purgeExpiredTrash() }
-        }
-    }
-
-    fun refreshStatus() {
-        viewModelScope.launch {
-            runCatching { scans.status() }
-                .onSuccess { status -> _state.update { it.copy(status = status) } }
-                .onFailure { error -> _state.update { it.copy(error = error.friendlyMessage()) } }
         }
     }
 
@@ -116,7 +105,7 @@ class HomeViewModel(
 
     /**
      * Opens the editor on typed or pasted text, so detection and translation can be tried
-     * without a scan (the OCR backend host is still unknown).
+     * without taking a photo.
      */
     fun startManualDraft(text: String = "") {
         _state.update {
@@ -216,10 +205,6 @@ class HomeViewModel(
 
     fun exportScanPdf(id: Long) = busy("Building the PDF") {
         val scan = scans.findById(id) ?: throw OcrException("That scan was deleted.")
-        val allowed = scans.reservePdfExport()
-        if (!allowed.success) {
-            throw OcrException(allowed.error ?: "The PDF allowance for today is used up.")
-        }
         val file = PdfExporter.export(
             context = context(),
             pages = listOf(PdfExporter.Page(title = scan.title, body = scan.extractedText)),
@@ -232,10 +217,6 @@ class HomeViewModel(
         val folder = folders.findById(folderId) ?: throw OcrException("That folder was deleted.")
         val pages = scans.scansInFolder(folderId)
         if (pages.isEmpty()) throw OcrException("That folder has no pages.")
-        val allowed = scans.reservePdfExport()
-        if (!allowed.success) {
-            throw OcrException(allowed.error ?: "The PDF allowance for today is used up.")
-        }
         val file = PdfExporter.export(
             context = context(),
             pages = pages.map { PdfExporter.Page(title = it.title, body = it.extractedText) },
@@ -297,6 +278,6 @@ class HomeViewModel(
         if (this is TranslationException) {
             message?.takeIf { it.isNotBlank() } ?: "That text could not be translated."
         } else {
-            message?.takeIf { it.isNotBlank() } ?: "Something went wrong. Check your connection."
+            message?.takeIf { it.isNotBlank() } ?: "Something went wrong."
         }
 }

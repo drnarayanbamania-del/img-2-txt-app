@@ -1,15 +1,11 @@
 name: Android release APK
 
-# Builds an installable, scanning APK with the OCR backend host supplied at run time and
-# attaches it to a GitHub release. The host cannot be recovered from the decompiled app, so
-# without this input every build keeps the placeholder and scanning cannot work.
+# Builds an installable, scanning APK and attaches it to a GitHub release. OCR runs on the
+# device (bundled ML Kit Latin + Devanagari models, merged per page), so no backend host and
+# no build-time configuration are needed.
 on:
   workflow_dispatch:
     inputs:
-      apiBaseUrl:
-        description: 'OCR backend base URL to bake in, e.g. https://your-host/ (the placeholder is rejected)'
-        required: true
-        type: string
       abiFilter:
         description: 'ABI slice to ship'
         required: true
@@ -45,7 +41,6 @@ jobs:
       run:
         working-directory: android
     env:
-      API_BASE_URL: ${{ inputs.apiBaseUrl }}
       ABI_FILTER: ${{ inputs.abiFilter }}
       TAG: ${{ inputs.tag }}
 
@@ -88,31 +83,12 @@ jobs:
           path: ~/.android/debug.keystore
           key: android-debug-keystore-v1
 
-      - name: Validate the OCR backend host
-        run: |
-          url="${API_BASE_URL%/}/"
-          case "$url" in
-            http://*|https://*) ;;
-            *)
-              echo "::error::apiBaseUrl must start with http:// or https:// (got: $url)"
-              exit 1
-              ;;
-          esac
-          case "$url" in
-            *example.com*)
-              echo "::error::apiBaseUrl is still the placeholder host; pass the real OCR backend."
-              exit 1
-              ;;
-          esac
-          echo "API_BASE_URL=$url" >> "$GITHUB_ENV"
-          echo "Building against $url"
-
       - name: Unit tests
-        run: ./gradlew --no-daemon --console=plain testDebugUnitTest -PapiBaseUrl="$API_BASE_URL"
+        run: ./gradlew --no-daemon --console=plain testDebugUnitTest
 
       - name: Assemble debug APK
         run: |
-          args=(-PapiBaseUrl="$API_BASE_URL")
+          args=()
           if [ "$ABI_FILTER" != "universal" ]; then
             args+=(-PabiFilter="$ABI_FILTER")
           fi
@@ -149,7 +125,7 @@ jobs:
             gh release create "$TAG" \
               --target "$GITHUB_SHA" \
               --title "Handwriting to Text — debug build" \
-              --notes "Debug builds of the android/ module. The APK is built with the OCR backend host supplied to the workflow, so scanning works; the host is not written into these notes." \
+              --notes "Debug builds of the android/ module. OCR runs on the device with bundled ML Kit Latin + Devanagari models merged per page, so Hindi and English on one page both come through; scanning works offline." \
               "${prerelease_flag[@]}"
           fi
           gh release upload "$TAG" "dist/$ASSET_NAME" --clobber

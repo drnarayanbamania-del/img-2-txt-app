@@ -50,7 +50,6 @@ class MainActivity : ComponentActivity() {
                     onDeleteFolder = homeViewModel::deleteFolder,
                     onBackup = homeViewModel::backup,
                     onRestoreBackup = homeViewModel::restoreBackup,
-                    onRefreshStatus = homeViewModel::refreshStatus,
                     onShareFile = { file ->
                         val mimeType = if (file.extension == "json") "application/json" else "application/pdf"
                         Sharing.file(this@MainActivity, file, mimeType)

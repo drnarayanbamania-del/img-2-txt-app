@@ -1,8 +1,7 @@
 package com.handwritingtotext.aitricker
 
 import android.content.Context
-import com.handwritingtotext.aitricker.core.device.DeviceIdStore
-import com.handwritingtotext.aitricker.core.network.ApiClient
+import com.handwritingtotext.aitricker.core.ocr.MlKitOcrEngine
 import com.handwritingtotext.aitricker.core.translate.MlKitLanguageIdentifier
 import com.handwritingtotext.aitricker.core.translate.MlKitTranslationEngine
 import com.handwritingtotext.aitricker.data.db.AppDatabase
@@ -13,14 +12,14 @@ import com.handwritingtotext.aitricker.data.repository.ScanRepository
 import com.handwritingtotext.aitricker.data.repository.TranslateRepository
 
 /**
- * Hand-rolled dependency graph: one database, one API client, a few repositories. The
- * app is small enough that a DI framework would only add code generation.
+ * Hand-rolled dependency graph: one database, one on-device OCR engine, a few repositories.
+ * The app is small enough that a DI framework would only add code generation. Nothing here
+ * talks to a server.
  */
 class AppContainer(context: Context) {
 
     private val database = AppDatabase.build(context)
-    private val api = ApiClient.create()
-    private val deviceIds = DeviceIdStore(context)
+    private val ocr = MlKitOcrEngine()
 
     /**
      * On-device translation plus language identification. The translation client is created
@@ -34,8 +33,7 @@ class AppContainer(context: Context) {
     val scanRepository = ScanRepository(
         context = context.applicationContext,
         scanDao = database.scanDao(),
-        api = api,
-        deviceIds = deviceIds,
+        engine = ocr,
         detector = translateRepository,
     )
 
@@ -45,9 +43,8 @@ class AppContainer(context: Context) {
         context = context.applicationContext,
         folderDao = database.folderDao(),
         scanDao = database.scanDao(),
-        api = api,
-        deviceIds = deviceIds,
         folderRepository = folderRepository,
+        engine = ocr,
         detector = translateRepository,
     )
 

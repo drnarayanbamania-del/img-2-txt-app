@@ -4,26 +4,18 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.util.Base64
-import java.io.ByteArrayOutputStream
 
 /**
- * Decodes a picked image, scales it down and returns base64 JPEG, which is what the
- * OCR endpoint expects in `imageBase64`. Call from a background dispatcher.
+ * Opens a picked or captured page and scales it down to a size both ML Kit models read
+ * comfortably. Call from a background dispatcher.
  */
 object ImageEncoder {
 
     private const val MAX_DIMENSION = 2048
-    private const val JPEG_QUALITY = 85
 
-    fun toBase64Jpeg(context: Context, uri: Uri): String {
+    fun toBitmap(context: Context, uri: Uri): Bitmap {
         val bitmap = decodeScaled(context, uri)
-        val bytes = ByteArrayOutputStream().use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-            bitmap.recycle()
-            out.toByteArray()
-        }
-        return Base64.encodeToString(bytes, Base64.NO_WRAP)
+        return bitmap
     }
 
     private fun decodeScaled(context: Context, uri: Uri): Bitmap {

@@ -1,24 +1,14 @@
 package com.handwritingtotext.aitricker.data.repository
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.handwritingtotext.aitricker.core.device.DeviceIdStore
+import com.handwritingtotext.aitricker.core.ocr.OcrEngine
+import com.handwritingtotext.aitricker.core.ocr.OcrEngineException
+import com.handwritingtotext.aitricker.core.ocr.OcrResult
 import com.handwritingtotext.aitricker.core.translate.LanguageDetector
-import com.handwritingtotext.aitricker.core.network.OcrApiService
-import com.handwritingtotext.aitricker.core.network.model.BatchScanRequest
-import com.handwritingtotext.aitricker.core.network.model.BatchScanResponse
-import com.handwritingtotext.aitricker.core.network.model.FlipBookCreateRequest
-import com.handwritingtotext.aitricker.core.network.model.FlipBookCreateResponse
-import com.handwritingtotext.aitricker.core.network.model.OcrRequest
-import com.handwritingtotext.aitricker.core.network.model.OcrResponse
-import com.handwritingtotext.aitricker.core.network.model.OcrStatusRequest
-import com.handwritingtotext.aitricker.core.network.model.OcrStatusResponse
-import com.handwritingtotext.aitricker.core.network.model.PdfExportRequest
-import com.handwritingtotext.aitricker.core.network.model.PdfExportResponse
-import com.handwritingtotext.aitricker.core.network.model.VerifyPurchaseRequest
-import com.handwritingtotext.aitricker.core.network.model.VerifyPurchaseResponse
 import com.handwritingtotext.aitricker.data.db.AppDatabase
 import com.handwritingtotext.aitricker.data.db.ScanDao
 import com.handwritingtotext.aitricker.data.db.ScanEntity
@@ -40,7 +30,7 @@ class ScanRepositoryTest {
 
     private lateinit var database: AppDatabase
     private lateinit var scanDao: ScanDao
-    private lateinit var api: FakeOcrApiService
+    private lateinit var engine: FakeOcrEngine
     private val detector = RecordingDetector()
     private lateinit var repository: ScanRepository
 
@@ -53,10 +43,14 @@ class ScanRepositoryTest {
             .allowMainThreadQueries()
             .build()
         scanDao = database.scanDao()
-        api = FakeOcrApiService()
-        repository = ScanRepository(context, scanDao, api, DeviceIdStore(context), detector) {
-            "ZmFrZS1pbWFnZQ=="
-        }
+        engine = FakeOcrEngine()
+        repository = ScanRepository(
+            context = context,
+            scanDao = scanDao,
+            engine = engine,
+            detector = detector,
+            loadBitmap = { bitmap() },
+        )
     }
 
     @After
@@ -66,7 +60,7 @@ class ScanRepositoryTest {
 
     @Test
     fun savesTheRecognisedTextWithWordAndCharacterCounts() = runTest {
-        api.response = OcrResponse(success = true, text = "Hello world\nsecond line")
+        engine.result = OcrResult("Hello world\nsecond line", "en")
 
         val saved = repository.recognize(page)
 
@@ -86,31 +80,21 @@ class ScanRepositoryTest {
     }
 
     @Test
-    fun sendsTheEncodedImageLanguageAndDeviceIdToTheService() = runTest {
-        api.response = OcrResponse(success = true, text = "ok")
+    fun readsThePageOnDeviceAndKeepsBothScripts() = runTest {
+        val mixed = "आज का काम\nFinish the report by 5"
+        engine.result = OcrResult(mixed, "hi")
 
-        repository.recognize(page, language = "hi")
+        val saved = repository.recognize(page)
 
-        val request = requireNotNull(api.lastRequest)
-        assertEquals("ZmFrZS1pbWFnZQ==", request.imageBase64)
-        assertEquals("hi", request.language)
-        assertTrue(request.deviceId.isNotBlank())
+        assertEquals(1, engine.calls)
+        assertEquals(mixed, saved.extractedText)
+        assertEquals("hi", saved.language)
+        assertEquals(mixed, scanDao.observeActive().first().single().extractedText)
     }
 
     @Test
-    fun throwsTheServerErrorAndSavesNothingWhenTheScanFails() = runTest {
-        api.response = OcrResponse(success = false, error = "Daily limit reached")
-
-        val thrown = runCatching { repository.recognize(page) }.exceptionOrNull()
-
-        assertTrue(thrown is OcrException)
-        assertEquals("Daily limit reached", thrown?.message)
-        assertTrue(scanDao.observeActive().first().isEmpty())
-    }
-
-    @Test
-    fun throwsAndSavesNothingWhenTheServiceReturnsNoText() = runTest {
-        api.response = OcrResponse(success = true, text = "   \n ")
+    fun throwsWhenNoTextIsFoundAndSavesNothing() = runTest {
+        engine.result = OcrResult("   \n ", "en")
 
         val thrown = runCatching { repository.recognize(page) }.exceptionOrNull()
 
@@ -120,17 +104,19 @@ class ScanRepositoryTest {
     }
 
     @Test
-    fun fallsBackToTheGenericMessageWhenTheServerSendsNoError() = runTest {
-        api.response = OcrResponse(success = false, error = null)
+    fun surfacesTheReadersMessageWhenThePageCannotBeRead() = runTest {
+        engine.failure = OcrEngineException("The page could not be read. Try a sharper photo.")
 
         val thrown = runCatching { repository.recognize(page) }.exceptionOrNull()
 
-        assertEquals("No text was found in that image.", thrown?.message)
+        assertTrue(thrown is OcrException)
+        assertEquals("The page could not be read. Try a sharper photo.", thrown?.message)
+        assertTrue(scanDao.observeActive().first().isEmpty())
     }
 
     @Test
     fun editingTheTextRefreshesTitleAndCounts() = runTest {
-        api.response = OcrResponse(success = true, text = "first")
+        engine.result = OcrResult("first", "en")
         val saved = repository.recognize(page)
 
         val updated = repository.updateText(saved.id, "  edited title line\nsecond line ")
@@ -148,7 +134,7 @@ class ScanRepositoryTest {
 
     @Test
     fun editingRefusesEmptyText() = runTest {
-        api.response = OcrResponse(success = true, text = "first")
+        engine.result = OcrResult("first", "en")
         val saved = repository.recognize(page)
 
         val thrown = runCatching { repository.updateText(saved.id, "   ") }.exceptionOrNull()
@@ -176,7 +162,7 @@ class ScanRepositoryTest {
     @Test
     fun storesTheDetectedLanguageWithTheScan() = runTest {
         detector.language = "hi"
-        api.response = OcrResponse(success = true, text = "\u0928\u092e\u0938\u094d\u0924\u0947")
+        engine.result = OcrResult("\u0928\u092e\u0938\u094d\u0924\u0947", "hi")
 
         val saved = repository.recognize(page)
 
@@ -188,7 +174,7 @@ class ScanRepositoryTest {
     @Test
     fun anUndetectedLanguageIsStoredAsNull() = runTest {
         detector.language = null
-        api.response = OcrResponse(success = true, text = "hello")
+        engine.result = OcrResult("hello", "en")
 
         val saved = repository.recognize(page)
 
@@ -199,7 +185,7 @@ class ScanRepositoryTest {
     @Test
     fun editingTheTextDetectsTheLanguageAgain() = runTest {
         detector.language = "en"
-        api.response = OcrResponse(success = true, text = "hello")
+        engine.result = OcrResult("hello", "en")
         val saved = repository.recognize(page)
         detector.language = "hi"
 
@@ -220,31 +206,23 @@ class ScanRepositoryTest {
             createdAt = 1L,
         ),
     )
+
+    private fun bitmap(): Bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
 }
 
-private class FakeOcrApiService(var response: OcrResponse = OcrResponse()) : OcrApiService {
+/** Returns the scripted result, or throws the scripted failure. */
+private class FakeOcrEngine(
+    var result: OcrResult = OcrResult("", "en"),
+    var failure: Throwable? = null,
+) : OcrEngine {
 
-    var lastRequest: OcrRequest? = null
+    var calls = 0
 
-    override suspend fun ocrScan(request: OcrRequest): OcrResponse {
-        lastRequest = request
-        return response
+    override suspend fun recognize(bitmap: Bitmap): OcrResult {
+        calls++
+        failure?.let { throw it }
+        return result
     }
-
-    override suspend fun ocrStatus(request: OcrStatusRequest): OcrStatusResponse =
-        error("ocrStatus is not used by ScanRepository.recognize")
-
-    override suspend fun batchScan(request: BatchScanRequest): BatchScanResponse =
-        error("batchScan is not used by ScanRepository.recognize")
-
-    override suspend fun flipBookCreate(request: FlipBookCreateRequest): FlipBookCreateResponse =
-        error("flipBookCreate is not used by ScanRepository.recognize")
-
-    override suspend fun pdfExport(request: PdfExportRequest): PdfExportResponse =
-        error("pdfExport is not used by ScanRepository.recognize")
-
-    override suspend fun verifyPurchase(request: VerifyPurchaseRequest): VerifyPurchaseResponse =
-        error("verifyPurchase is not used by ScanRepository.recognize")
 }
 
 private class RecordingDetector(var language: String? = "en") : LanguageDetector {

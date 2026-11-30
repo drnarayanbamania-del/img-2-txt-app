@@ -171,6 +171,36 @@ runs `MIGRATION_5_6` against it, asserting the column appears, old rows survive 
 value and the column accepts a write). Not verified without a device: ML Kit's real
 accuracy/confidence on handwritten pages and how the new language line renders.
 
+### 2026-11-30 — OCR moved on device (backend and apiBaseUrl removed)
+
+Scanning no longer calls a server. `core/ocr/` holds the pipeline:
+
+- `MlKitOcrEngine` runs both bundled models (`com.google.mlkit:text-recognition:16.0.1`
+  and `text-recognition-devanagari:16.0.1`) on the same `InputImage`, clients created
+  lazily, 60 s timeout per read; a page that fails both reads throws `OcrEngineException`.
+- `ScriptMerger` (pure Kotlin, `ScriptMergerTest`) rebuilds the page the way the released
+  app's `j3/j` did: Devanagari lines that contain Devanagari + Latin lines that contain
+  none, dropped Latin copies overlapping a Devanagari line, sorted by top/left, accepted
+  only when `merged * 2 >= max(latin, deva)`; otherwise the longer single result wins.
+  `hintLanguage` gives `hi` when the page has Devanagari, else `en`.
+- `ScanRepository`/`BatchRepository` take an `OcrEngine` and a `loadBitmap` seam; the batch
+  reads one page at a time and keeps per-page text/language. `ImageEncoder` now returns a
+  scaled `Bitmap` instead of base64.
+
+Deleted: `core/network/` (Retrofit service, client, App Check, request/response models),
+`core/device/DeviceIdStore`, `ApiContractTest`, the usage card and the PDF allowance call.
+`build.gradle.kts` lost `-PapiBaseUrl`, `API_BASE_URL`, `HAS_GOOGLE_SERVICES`,
+google-services, Retrofit/OkHttp and Firebase App Check; Gson stays for backups. Both
+workflows lost the `apiBaseUrl` input and validation step; the release workflow only asks
+for `abiFilter`, `tag`, `prerelease`.
+
+Verified: `:app:testDebugUnitTest` → 71 tests, 0 failures (the 9 `ScriptMergerTest` cases
+are new, and the repository/batch tests now cover the mixed page and the reader's failure
+path instead of the old HTTP fakes);
+`:app:assembleDebug -PabiFilter=arm64-v8a` → `app-debug.apk` 46,519,518 B (grew from ~30 MB
+because both OCR models are bundled). Not verifiable here: real recognition quality, the
+merge on a photographed mixed page, and whether ML Kit reads a rotated photo — no device.
+
 ### 2026-11-30 — the OCR backend host is not recoverable from this repo (checked)
 
 Searched for the backend host so `apiBaseUrl` could be filled in. **It is not here, and the

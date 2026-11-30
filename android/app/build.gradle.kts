@@ -5,19 +5,6 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-// App Check needs a Firebase project config. Applying the plugin only when the file is
-// present keeps CI and fresh clones buildable without one.
-val hasGoogleServices = file("google-services.json").exists()
-if (hasGoogleServices) {
-    apply(plugin = "com.google.gms.google-services")
-}
-
-// The backend host cannot be recovered from the decompiled app, so it is a build
-// property: pass -PapiBaseUrl=https://your-host/ (or set it in local.properties
-// as apiBaseUrl=...). The placeholder below keeps the build configuration valid.
-val apiBaseUrl: String = (project.findProperty("apiBaseUrl") as String?)
-    ?: "https://ocr.example.com/"
-
 // A debug build packs every ABI (~76 MB). Pass -PabiFilter=arm64-v8a to ship just that
 // slice (~29 MB) for a modern phone; with no property nothing is filtered.
 val abiFilter: String? = (project.findProperty("abiFilter") as String?)
@@ -36,13 +23,10 @@ android {
         if (abiFilter != null) {
             ndk { abiFilters += abiFilter }
         }
-        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
-        buildConfigField("boolean", "HAS_GOOGLE_SERVICES", hasGoogleServices.toString())
     }
 
     buildFeatures {
         compose = true
-        buildConfig = true
     }
 
     compileOptions {
@@ -109,17 +93,15 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
 
-    implementation("com.squareup.retrofit2:retrofit:2.11.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
+    // JSON is still used by backup/restore.
     implementation("com.google.code.gson:gson:2.11.0")
-    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
 
-    // App Check: the backend rejects requests without an X-Firebase-AppCheck token.
-    // Play Integrity attests real installs; the debug provider exists so a sideloaded
-    // debug APK can still obtain a token once its secret is allow-listed.
-    implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
-    implementation("com.google.firebase:firebase-appcheck-playintegrity")
-    implementation("com.google.firebase:firebase-appcheck-debug")
+    // On-device OCR. Both models are bundled, so scanning needs no network and no backend:
+    // the Latin and Devanagari results are merged per page, so mixed Hindi + English pages
+    // keep both scripts.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
+    // Awaits ML Kit's Task from a coroutine.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 
     testImplementation("junit:junit:4.13.2")

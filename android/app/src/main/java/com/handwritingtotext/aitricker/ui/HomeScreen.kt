@@ -42,7 +42,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.handwritingtotext.aitricker.BuildConfig
 import com.handwritingtotext.aitricker.R
 import com.handwritingtotext.aitricker.core.image.CameraCapture
 import com.handwritingtotext.aitricker.core.share.Sharing
@@ -72,7 +71,6 @@ fun HomeScreen(
     onDeleteFolder: (Long) -> Unit,
     onBackup: () -> Unit,
     onRestoreBackup: (Uri) -> Unit,
-    onRefreshStatus: () -> Unit,
     onShareFile: (File) -> Unit,
     onConsumeExported: () -> Unit,
     onDismissError: () -> Unit,
@@ -113,7 +111,12 @@ fun HomeScreen(
                 )
             }
 
-            item { StatusCard(state = state, onRefreshStatus = onRefreshStatus) }
+            item {
+                Text(
+                    text = stringResource(R.string.note_on_device_ocr),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
 
             item {
                 Row(
@@ -330,47 +333,6 @@ fun HomeScreen(
                 }
             }
 
-            if (BuildConfig.API_BASE_URL.contains("example.com")) {
-                item {
-                    Text(
-                        text = stringResource(R.string.error_missing_api),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatusCard(state: HomeUiState, onRefreshStatus: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = stringResource(R.string.label_status),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            val status = state.status
-            if (status == null) {
-                Text(
-                    text = stringResource(R.string.status_not_loaded),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            } else {
-                Text(
-                    text = "Tier: ${status.tier} - scans used ${status.scanCount} of ${status.scanLimit}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    text = "Left today: ${status.scansRemaining} scans, " +
-                        "${status.pdfRemaining} of ${status.pdfLimit} PDF exports",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            TextButton(onClick = onRefreshStatus) {
-                Text(stringResource(R.string.action_retry))
-            }
         }
     }
 }

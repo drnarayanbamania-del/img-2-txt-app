@@ -1,11 +1,11 @@
 package com.handwritingtotext.aitricker.data.repository
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
-import com.handwritingtotext.aitricker.core.device.DeviceIdStore
 import com.handwritingtotext.aitricker.core.image.ImageEncoder
-import com.handwritingtotext.aitricker.core.network.OcrApiService
-import com.handwritingtotext.aitricker.core.network.model.BatchScanRequest
+import com.handwritingtotext.aitricker.core.ocr.OcrEngine
+import com.handwritingtotext.aitricker.core.ocr.OcrEngineException
 import com.handwritingtotext.aitricker.core.text.TextMetrics
 import com.handwritingtotext.aitricker.core.translate.LanguageDetector
 import com.handwritingtotext.aitricker.data.db.FolderDao
@@ -28,36 +28,34 @@ data class BatchResult(
 )
 
 /**
- * A batch sends every picked page in one `batchScan` call and keeps the pages in the order
- * they were picked, which is what the released app's folders show.
+ * Reads every picked page on device, one at a time so memory stays flat, and keeps the pages
+ * in the order they were picked — which is what the released app's folders show.
  */
 class BatchRepository(
     private val context: Context,
     private val folderDao: FolderDao,
     private val scanDao: ScanDao,
-    private val api: OcrApiService,
-    private val deviceIds: DeviceIdStore,
     private val folderRepository: FolderRepository,
+    /** On-device reader; each page is merged on its own, so a batch may mix scripts. */
+    private val engine: OcrEngine,
     /** Identifies each page's language so every saved page carries its own detection. */
     private val detector: LanguageDetector,
     /** Seam for tests: production always goes through [ImageEncoder]. */
-    private val encodeImage: suspend (Uri) -> String = { uri -> ImageEncoder.toBase64Jpeg(context, uri) },
+    private val loadBitmap: suspend (Uri) -> Bitmap = { uri -> ImageEncoder.toBitmap(context, uri) },
 ) {
 
     /**
-     * Recognises [pages] into one folder. Throws [OcrException] when the batch as a whole is
-     * refused, in which case the empty folder is removed again; single failed pages are
-     * counted in [BatchResult.failedPages] and the rest are kept.
+     * Recognises [pages] into one folder. Throws [OcrException] when nothing could be read, in
+     * which case the empty folder is removed again; single failed pages are counted in
+     * [BatchResult.failedPages] and the rest are kept.
      */
     suspend fun scanBatch(
         pages: List<Uri>,
-        language: String = "en",
         name: String = defaultName(),
     ): BatchResult = withContext(Dispatchers.IO) {
         if (pages.isEmpty()) throw OcrException("Pick at least one page.")
         if (pages.size > MAX_PAGES) throw OcrException("A batch can hold at most $MAX_PAGES pages.")
 
-        val encoded = pages.map { encodeImage(it) }
         val folder = FolderEntity(
             name = name,
             createdAt = System.currentTimeMillis(),
@@ -66,50 +64,28 @@ class BatchRepository(
         )
         val folderId = folderDao.upsert(folder)
 
-        val response = runCatching {
-            api.batchScan(
-                BatchScanRequest(
-                    images = encoded,
-                    language = language,
-                    deviceId = deviceIds.current(),
-                    isFirstPage = true,
-                    isExistingBatch = false,
-                    targetFolderId = folderId,
-                    folderKey = folder.serverKey,
-                    pool = FolderEntity.Pool.BATCH,
-                ),
-            )
-        }.getOrElse { error ->
-            folderDao.deleteHard(folderId)
-            throw OcrException(error.message ?: "The batch could not be sent.")
-        }
-
-        val results = response.pages
-        if (!response.success || results.isNullOrEmpty()) {
-            folderDao.deleteHard(folderId)
-            throw OcrException(
-                response.error ?: response.message ?: "The batch could not be recognised.",
-            )
-        }
-
-        val byIndex = results.associateBy { it.pageIndex }
         var saved = 0
         var failed = 0
         var firstError: String? = null
 
         pages.forEachIndexed { index, uri ->
-            val page = byIndex[index] ?: results.getOrNull(index)
-            val text = page?.text?.trim().orEmpty()
-            if (page == null || !page.success || text.isEmpty()) {
+            val result = runCatching { readPage(uri) }
+            result.exceptionOrNull()?.let { error ->
                 failed++
-                if (firstError == null) firstError = page?.error
+                if (firstError == null) {
+                    firstError = (error as? OcrException)?.message ?: error.message ?: "unreadable"
+                }
                 return@forEachIndexed
             }
+
+            val page = result.getOrNull() ?: return@forEachIndexed
+            val text = page.text
+            val pageLanguage = page.language
             scanDao.upsert(
                 ScanEntity(
                     title = TextMetrics.titleOf(text),
                     extractedText = text,
-                    language = language,
+                    language = pageLanguage,
                     // Per page: a batch can mix English and Hindi pages.
                     detectedLanguage = detector.detect(text),
                     wordCount = TextMetrics.wordCount(text),
@@ -135,6 +111,19 @@ class BatchRepository(
             failedPages = failed,
             firstError = firstError,
         )
+    }
+
+    private suspend fun readPage(uri: Uri): com.handwritingtotext.aitricker.core.ocr.OcrResult {
+        val bitmap = loadBitmap(uri)
+        return try {
+            val result = engine.recognize(bitmap)
+            if (result.text.isBlank()) throw OcrException("unreadable")
+            result.copy(text = result.text.trim())
+        } catch (error: OcrEngineException) {
+            throw OcrException(error.message ?: "unreadable")
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
     }
 
     companion object {

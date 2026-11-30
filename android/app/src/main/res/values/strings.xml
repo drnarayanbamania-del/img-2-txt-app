@@ -24,13 +24,11 @@
     <string name="value_not_detected">not detected</string>
     <string name="label_translation">Translation</string>
     <string name="note_translation_download">The first use of a language needs one internet download (about 30 MB); after that it translates offline.</string>
-    <string name="label_status">Usage</string>
+    <string name="note_on_device_ocr">Reading happens on this phone, offline. Hindi and English on the same page are both kept.</string>
     <string name="empty_scans">No scans saved yet.</string>
     <string name="empty_folders">No folders yet. Pick up to 20 pages to make one.</string>
     <string name="empty_trash">Trash is empty.</string>
     <string name="hint_batch">Batch: pick up to 20 pages, saved as one folder in scan order.</string>
     <string name="note_trash_retention">Deleted scans are kept for 30 days, then removed automatically.</string>
-    <string name="status_not_loaded">Not loaded yet.</string>
     <string name="error_no_text">No text was found in that image.</string>
-    <string name="error_missing_api">Set apiBaseUrl before building: the backend host is not in the decompiled app.</string>
 </resources>
