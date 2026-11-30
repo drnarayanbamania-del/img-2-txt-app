@@ -53,6 +53,13 @@
                  font-size: 11.5px; word-break: break-all; color: #7dd3fc; }
   .note a { color: #7dd3fc; }
   .warn { border-left: 3px solid #b45309; padding-left: 10px; }
+  .copyrow { display: flex; align-items: flex-start; gap: 8px; margin-top: 4px; }
+  .copyrow .hash { margin-top: 0; flex: 1 1 auto; min-width: 0; }
+  button.copy { flex: 0 0 auto; font: inherit; font-size: 11px; line-height: 1; padding: 7px 9px;
+                border-radius: 6px; border: 1px solid #24344d; background: #16233a; color: #cfe0f5;
+                cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  button.copy:active { background: #1e2f49; }
+  button.copy.done { color: #86efac; border-color: #166534; }
 </style>
 </head>
 <body>
@@ -70,9 +77,19 @@
     <div class="opt">
       <div class="name">arm64 <span class="tag">most phones</span></div>
       <div class="meta">
-        <span class="hash" style="margin-top:0">handwriting-ocr-0.1.0-mlkit-arm64-v8a.apk</span>
+        <div class="copyrow">
+          <span class="hash">handwriting-ocr-0.1.0-mlkit-arm64-v8a.apk</span>
+          <button class="copy" type="button"
+                  data-copy="handwriting-ocr-0.1.0-mlkit-arm64-v8a.apk"
+                  aria-label="Filename copy karein">Copy</button>
+        </div>
         17,168,835 bytes (16.4 MB) · Android 7.0+ · 64-bit phones
-        <span class="hash">sha256 da33ca6f95f4b12c87e87726e772dd096aea9bf83c3c6d119d76f64abcd7e73a</span>
+        <div class="copyrow">
+          <span class="hash">sha256 da33ca6f95f4b12c87e87726e772dd096aea9bf83c3c6d119d76f64abcd7e73a</span>
+          <button class="copy" type="button"
+                  data-copy="da33ca6f95f4b12c87e87726e772dd096aea9bf83c3c6d119d76f64abcd7e73a"
+                  aria-label="arm64 SHA-256 copy karein">Copy</button>
+        </div>
       </div>
       <a class="dl" href="https://github.com/drnarayanbamania-del/img-2-txt-app/releases/download/v0.1.0/handwriting-ocr-0.1.0-mlkit-arm64-v8a.apk" rel="noopener">Download arm64 APK</a>
     </div>
@@ -80,9 +97,19 @@
     <div class="opt">
       <div class="name">universal <span class="tag">32-bit / ARMv7</span></div>
       <div class="meta">
-        <span class="hash" style="margin-top:0">handwriting-ocr-0.1.0-mlkit-universal.apk</span>
+        <div class="copyrow">
+          <span class="hash">handwriting-ocr-0.1.0-mlkit-universal.apk</span>
+          <button class="copy" type="button"
+                  data-copy="handwriting-ocr-0.1.0-mlkit-universal.apk"
+                  aria-label="Filename copy karein">Copy</button>
+        </div>
         27,032,446 bytes (25.8 MB) · Android 7.0+ · ARM ABIs (armeabi-v7a + arm64-v8a); x86 emulators ke liye nahi
-        <span class="hash">sha256 925a4ef169273d57e224655b21f83baf5e05ef6e953b91c38c8654b2f59955f7</span>
+        <div class="copyrow">
+          <span class="hash">sha256 925a4ef169273d57e224655b21f83baf5e05ef6e953b91c38c8654b2f59955f7</span>
+          <button class="copy" type="button"
+                  data-copy="925a4ef169273d57e224655b21f83baf5e05ef6e953b91c38c8654b2f59955f7"
+                  aria-label="universal SHA-256 copy karein">Copy</button>
+        </div>
       </div>
       <a class="dl ghost" href="https://github.com/drnarayanbamania-del/img-2-txt-app/releases/download/v0.1.0/handwriting-ocr-0.1.0-mlkit-universal.apk" rel="noopener">Download universal APK</a>
     </div>
@@ -139,8 +166,61 @@
     <code class="cmd">sha256sum handwriting-ocr-0.1.0-mlkit-arm64-v8a.apk</code>
     <code class="cmd">sha256sum handwriting-ocr-0.1.0-mlkit-universal.apk</code>
     <p class="note">Signing certificate SHA-256 (release key, alias <code>handwriting</code>):</p>
-    <code class="cmd">31223a2726135687bcd78b7dda5933a425dc495467223a67bb86ca2529a8acf7</code>
+    <div class="copyrow">
+      <code class="cmd" style="margin:0">31223a2726135687bcd78b7dda5933a425dc495467223a67bb86ca2529a8acf7</code>
+      <button class="copy" type="button"
+              data-copy="31223a2726135687bcd78b7dda5933a425dc495467223a67bb86ca2529a8acf7"
+              aria-label="Signing certificate SHA-256 copy karein">Copy</button>
+    </div>
   </div>
 </div>
+<script>
+  (function () {
+    function flash(btn) {
+      var label = btn.textContent;
+      btn.textContent = 'Copied';
+      btn.classList.add('done');
+      setTimeout(function () {
+        btn.textContent = label;
+        btn.classList.remove('done');
+      }, 1400);
+    }
+
+    // execCommand fallback: old Android browsers and any non-secure context.
+    function copyBySelection(text) {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.top = '-1000px';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      area.setSelectionRange(0, text.length);
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(area);
+      return ok;
+    }
+
+    function copy(text, btn) {
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(
+          function () { flash(btn); },
+          function () { if (copyBySelection(text)) flash(btn); }
+        );
+        return;
+      }
+      if (copyBySelection(text)) flash(btn);
+    }
+
+    var buttons = document.querySelectorAll('button.copy');
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].addEventListener('click', function () {
+        copy(this.getAttribute('data-copy') || '', this);
+      });
+    }
+  })();
+</script>
 </body>
 </html>
