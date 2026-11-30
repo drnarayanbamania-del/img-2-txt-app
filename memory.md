@@ -171,6 +171,19 @@ runs `MIGRATION_5_6` against it, asserting the column appears, old rows survive 
 value and the column accepts a write). Not verified without a device: ML Kit's real
 accuracy/confidence on handwritten pages and how the new language line renders.
 
+### 2026-11-30 — on-device OCR debug APK published (pre-release)
+
+`debug-2026-11-30-ondevice` (release id 463748099), pre-release, asset
+`handwriting-to-text-0.1.0-debug-arm64-v8a.apk`: 46,519,518 bytes, sha256
+`16dbd19c88a9e313df2c13fd3becfde60dc9212c4892c7d50bc7e8377b239a07`. Built locally with
+`assembleDebug -PabiFilter=arm64-v8a`, badging `com.handwritingtotext` 0.1.0 (23),
+`native-code: 'arm64-v8a'`, signed with the same debug key as the earlier debug release
+(SHA-256 `9246af75…e2cd`), so it updates that install in place. Re-downloaded from the
+release and the hash matched. `out/apk/publish-ondevice.mjs` recreates it; the notes say
+what is new (offline OCR, merged Hindi + English, ` | ` row/column layout). The shipped
+`v0.1.0` release and `debug-2026-11-30` were left untouched; the site page still links the
+old build, which is as it was.
+
 ### 2026-11-30 — OCR moved on device (backend and apiBaseUrl removed)
 
 Scanning no longer calls a server. `core/ocr/` holds the pipeline:
