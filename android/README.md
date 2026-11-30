@@ -50,7 +50,13 @@ Requires JDK 17 and Android SDK 35 (Android Studio Ladybug or newer).
 ```bash
 # The backend host cannot be recovered from the decompiled app, so pass it in:
 ./gradlew assembleDebug -PapiBaseUrl=https://your-ocr-host/
+
+# A debug build packs every ABI (~76 MB); limit it to one slice for a smaller APK:
+./gradlew assembleDebug -PabiFilter=arm64-v8a
 ```
+
+`-PabiFilter` filters `ndk.abiFilters`; without it nothing is filtered. It also replaces
+`app/build/outputs/apk/debug/app-debug.apk`, so copy each variant out if you need both.
 
 Without `apiBaseUrl` the build still configures, but points at a placeholder host and
 the app shows a warning on the home screen.

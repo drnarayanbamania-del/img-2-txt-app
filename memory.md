@@ -195,6 +195,25 @@ with a forward-slash `sdk.dir`). Output: 79,760,003 bytes.
   translation are reachable through the **Paste text** editor, which is why that came first.
 - `public/index.html` still links only the shipped `v0.1.0` builds.
 
+**arm64-only variant, same release.** The universal debug APK packs four ABIs
+(arm64 16.6 MB, armeabi-v7a 11.7 MB, x86 17.8 MB, x86_64 17.8 MB of `lib/`).
+`app/build.gradle.kts` now reads `-PabiFilter=<abi>` and adds it to `ndk.abiFilters`
+(nothing filtered when absent, so the default build is unchanged):
+`./gradlew :app:assembleDebug -PabiFilter=arm64-v8a` → 30,137,356 bytes with only
+`lib/arm64-v8a/` and `native-code: 'arm64-v8a'`.
+
+| Asset | Size | SHA-256 |
+|---|---|---|
+| `handwriting-to-text-0.1.0-debug-arm64-v8a.apk` | 30,137,356 B | `6f11f609bcdf635028502931b715d036fdda1d62b753c0755830697cdb8cfa23` |
+| `handwriting-to-text-0.1.0-debug.apk` | 79,760,003 B | `0fa3b852a7ee088e1d1aebd1e19bdac25d1de4f7ebd057d6e5ff4fbf3c3c7143` |
+
+Both are attached to release `debug-2026-11-30` (id `463695277`) and the notes carry the
+table; the arm64 asset was re-downloaded and compared byte for byte (`200`,
+`application/vnd.android.package-archive`). Both APKs share the same package and debug
+signature, so installing one over the other updates in place. Note that
+`app/build/outputs/apk/debug/app-debug.apk` is overwritten by the filtered build, so copy a
+variant out before building the other.
+
 ### 2026-11-30 — text can be typed or pasted into the editor
 
 The OCR backend host is still unknown, so scanning cannot be tried on a phone and therefore

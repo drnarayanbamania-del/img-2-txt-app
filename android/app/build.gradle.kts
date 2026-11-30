@@ -18,6 +18,11 @@ if (hasGoogleServices) {
 val apiBaseUrl: String = (project.findProperty("apiBaseUrl") as String?)
     ?: "https://ocr.example.com/"
 
+// A debug build packs every ABI (~76 MB). Pass -PabiFilter=arm64-v8a to ship just that
+// slice (~29 MB) for a modern phone; with no property nothing is filtered.
+val abiFilter: String? = (project.findProperty("abiFilter") as String?)
+    ?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "com.handwritingtotext.aitricker"
     compileSdk = 35
@@ -28,6 +33,9 @@ android {
         targetSdk = 35
         versionCode = 23
         versionName = "0.1.0"
+        if (abiFilter != null) {
+            ndk { abiFilters += abiFilter }
+        }
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         buildConfigField("boolean", "HAS_GOOGLE_SERVICES", hasGoogleServices.toString())
     }
