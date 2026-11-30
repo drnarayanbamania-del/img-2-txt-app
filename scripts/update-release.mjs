@@ -79,6 +79,9 @@ if (opts.verify) {
 }
 
 if (files.length !== 2) fail(`need exactly two APK paths (arm64 first, universal second)\n${USAGE}`);
+if (opts.preview) warn('--preview only affects --verify; update mode ignores it');
+if (opts.urlGiven) warn('--url only affects --verify; update mode ignores it');
+
 if (!opts.version) fail(`--version is required, e.g. --version v0.2.0\n${USAGE}`);
 if (!/^v?\d+(\.\d+){1,3}$/.test(opts.version)) fail(`--version must look like v0.2.0, got "${opts.version}"`);
 if (opts.build !== null && !/^\d+$/.test(opts.build)) fail(`--build must be a whole number, got "${opts.build}"`);
