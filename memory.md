@@ -88,6 +88,12 @@ The shipped OCR is ML Kit text recognition plus Gemini calls straight from the a
 - The displayed phone URL and `public/qr-download.png` pointed at the **preview** domain; both now point at production. QR is 600×600, EC level M, margin 2, black on white, 4,568 bytes.
 - Committed as `3186196` and pushed to `main`; production and preview redeployed and both verified byte-identical to the repo (`index.html` `44c2edcd…`, `qr-download.png` `9334ce63…`).
 
+### 2026-11-30 — admin PIN change handed to an owner rebuild
+
+- The distributed APK hardcodes the admin PIN `246810` in `classes.dex`; it lives at byte offset 4471038 of the universal build and is the only numeric constant the admin path reads (`unlockWithAdminPin`: `"Enter the admin PIN."` → PIN → `"Wrong PIN. Nothing was changed."`; the `"Enter the admin PIN first."` path reads the same constant).
+- Nothing in this repo contains that PIN, and the APK cannot be re-signed here (no JDK, no `apksigner`/`zipalign`, no release keystore), so a byte patch would produce an uninstallable/foreign-key build.
+- Decision: the owner rebuilds from the real app source with PIN `141279`. No APK is produced or uploaded from this workspace, and the page still points at `v0.1.0` until that new signed build exists.
+
 ## Open items / known issues
 
 - **Play Billing is dead on a sideloaded APK.** The app declares `com.android.vending.BILLING` and ships Play Billing 7.1.1, which cannot work outside a Play install; the purchase path will fail for everyone using this download page.
@@ -95,6 +101,7 @@ The shipped OCR is ML Kit text recognition plus Gemini calls straight from the a
 - The page's copy buttons rely on `navigator.clipboard` with an `execCommand` fallback; both paths need an actual device/browser check after any markup change.
 - **`android/` cannot be built here** (no JDK, no Android SDK) and is not the shipped code, so changes to it are unverifiable and do not reach users.
 - An EXIF-orientation change to `ImageEncoder.kt` was made on a guess (`3d08adc`) and reverted (`c293da0`) once the dex showed that module is not behind the APK.
+- **Admin PIN `141279` is not in any shipped build yet.** The owner rebuilds it from the real source; existing installs keep `246810` until they update. When the new signed APKs arrive, `public/index.html` (filenames, SHA-256 lines, release links, version badge) and a new GitHub Release still have to be updated, and both Sites environments redeployed.
 
 ## Conventions
 
