@@ -15,11 +15,20 @@ Implemented, matching the released app's data model:
   and both tables (`scans`, `folders`), including soft delete and restore;
 - OCR of a picked image: downscale, base64 JPEG, `ocrScan`, save the scan with word
   and character counts;
-- Compose home screen: tier/usage card, image picker, recognised text, saved scans;
+- camera capture (`ACTION_IMAGE_CAPTURE` through a FileProvider) and a multi-page
+  picker, both feeding the same pipeline;
+- batch scan of up to 20 pages in one `batchScan` call, saved as one folder in pick
+  order, with unreadable pages reported instead of failing the batch;
+- an editor for the recognised text that saves the edit and refreshes title and counts;
+- copy and share of the text, plus an on-device PDF export (single scan or whole
+  folder) gated by the server's `pdfExport` allowance;
+- trash with restore, deleted scans and folders purged after 30 days;
+- JSON backup and restore of every scan and folder;
+- Compose home screen: tier/usage card, folders, scans, trash, backup buttons;
 - Firebase App Check (`X-Firebase-AppCheck`) so the real backend accepts requests.
 
-Not implemented yet: camera capture, batch/flip-book screens, PDF export, purchase
-verification, sync/upload of folders, Hindi locale switching in the UI.
+Not implemented yet: on-device translation, purchase verification, flip-book screens,
+language picker in the UI, folder renaming, sync/upload to another device.
 
 ## Building
 

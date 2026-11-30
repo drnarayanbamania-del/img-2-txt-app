@@ -1,11 +1,29 @@
 <resources>
     <string name="app_name">Handwriting to Text</string>
     <string name="action_pick_image">Pick an image</string>
+    <string name="action_pick_pages">Pick pages</string>
+    <string name="action_camera">Camera</string>
     <string name="action_retry">Retry</string>
+    <string name="action_save">Save</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_share">Share</string>
+    <string name="action_export_pdf">PDF</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_restore">Restore</string>
+    <string name="action_delete_forever">Delete forever</string>
+    <string name="action_backup">Back up (JSON)</string>
+    <string name="action_restore_backup">Restore backup</string>
     <string name="label_result">Recognised text</string>
     <string name="label_scans">Saved scans</string>
+    <string name="label_folders">Folders</string>
+    <string name="label_trash">Trash</string>
     <string name="label_status">Usage</string>
     <string name="empty_scans">No scans saved yet.</string>
+    <string name="empty_folders">No folders yet. Pick up to 20 pages to make one.</string>
+    <string name="empty_trash">Trash is empty.</string>
+    <string name="hint_batch">Batch: pick up to 20 pages, saved as one folder in scan order.</string>
+    <string name="note_trash_retention">Deleted scans are kept for 30 days, then removed automatically.</string>
+    <string name="status_not_loaded">Not loaded yet.</string>
     <string name="error_no_text">No text was found in that image.</string>
     <string name="error_missing_api">Set apiBaseUrl before building: the backend host is not in the decompiled app.</string>
 </resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Where a captured page is written before it is read back for OCR. -->
+    <cache-path
+        name="camera"
+        path="camera/" />
+    <!-- Generated PDFs and the JSON backup, shared straight out of the cache. -->
+    <cache-path
+        name="exports"
+        path="exports/" />
+</paths>

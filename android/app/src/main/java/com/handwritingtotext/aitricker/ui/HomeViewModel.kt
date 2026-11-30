@@ -3,24 +3,44 @@ package com.handwritingtotext.aitricker.ui
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.handwritingtotext.aitricker.core.document.PdfExporter
 import com.handwritingtotext.aitricker.core.network.model.OcrStatusResponse
+import com.handwritingtotext.aitricker.data.db.FolderSummary
 import com.handwritingtotext.aitricker.data.db.ScanEntity
+import com.handwritingtotext.aitricker.data.repository.BackupRepository
+import com.handwritingtotext.aitricker.data.repository.BatchRepository
+import com.handwritingtotext.aitricker.data.repository.FolderRepository
+import com.handwritingtotext.aitricker.data.repository.OcrException
 import com.handwritingtotext.aitricker.data.repository.ScanRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 data class HomeUiState(
     val status: OcrStatusResponse? = null,
     val scans: List<ScanEntity> = emptyList(),
+    val folders: List<FolderSummary> = emptyList(),
+    val trash: List<ScanEntity> = emptyList(),
     val isBusy: Boolean = false,
-    val lastText: String? = null,
+    val busyLabel: String? = null,
+    /** Text shown in the editor; also the text "Copy" and "Share" act on. */
+    val draft: String = "",
+    val draftScanId: Long? = null,
+    /** Set once a PDF or backup is ready; the screen shares it and clears it again. */
+    val exported: File? = null,
+    val message: String? = null,
     val error: String? = null,
 )
 
-class HomeViewModel(private val scans: ScanRepository) : ViewModel() {
+class HomeViewModel(
+    private val scans: ScanRepository,
+    private val folders: FolderRepository,
+    private val batches: BatchRepository,
+    private val backups: BackupRepository,
+) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
@@ -29,7 +49,18 @@ class HomeViewModel(private val scans: ScanRepository) : ViewModel() {
         viewModelScope.launch {
             scans.observeScans().collect { list -> _state.update { it.copy(scans = list) } }
         }
+        viewModelScope.launch {
+            scans.observeTrash().collect { list -> _state.update { it.copy(trash = list) } }
+        }
+        viewModelScope.launch {
+            folders.observeSummaries().collect { list -> _state.update { it.copy(folders = list) } }
+        }
         refreshStatus()
+        viewModelScope.launch {
+            // The 30-day trash window is enforced on launch, not on a timer.
+            runCatching { scans.purgeExpiredTrash() }
+            runCatching { folders.purgeExpiredTrash() }
+        }
     }
 
     fun refreshStatus() {
@@ -40,20 +71,107 @@ class HomeViewModel(private val scans: ScanRepository) : ViewModel() {
         }
     }
 
-    fun recognize(uri: Uri) {
-        viewModelScope.launch {
-            _state.update { it.copy(isBusy = true, error = null) }
-            runCatching { scans.recognize(uri) }
-                .onSuccess { scan ->
-                    _state.update { it.copy(isBusy = false, lastText = scan.extractedText) }
-                }
-                .onFailure { error ->
-                    _state.update { it.copy(isBusy = false, error = error.friendlyMessage()) }
-                }
+    fun recognize(uri: Uri) = busy("Reading the page") {
+        val scan = scans.recognize(uri)
+        _state.update { it.copy(draft = scan.extractedText, draftScanId = scan.id) }
+    }
+
+    fun scanBatch(pages: List<Uri>) = busy("Reading ${pages.size} pages") {
+        val result = batches.scanBatch(pages)
+        val note = buildString {
+            append("${result.savedPages} page(s) saved to ${result.folderName}")
+            if (result.failedPages > 0) append(", ${result.failedPages} page(s) unreadable")
+        }
+        _state.update { it.copy(message = note) }
+    }
+
+    fun editDraft(text: String) = _state.update { it.copy(draft = text) }
+
+    fun saveDraft() = busy("Saving the edit") {
+        val id = _state.value.draftScanId
+        if (id == null) {
+            _state.update { it.copy(message = "That text is not saved as a scan yet.") }
+            return@busy
+        }
+        val updated = scans.updateText(id, _state.value.draft)
+            ?: throw OcrException("That scan was deleted.")
+        _state.update { it.copy(draft = updated.extractedText, message = "Saved.") }
+    }
+
+    fun exportScanPdf(id: Long) = busy("Building the PDF") {
+        val scan = scans.findById(id) ?: throw OcrException("That scan was deleted.")
+        val allowed = scans.reservePdfExport()
+        if (!allowed.success) {
+            throw OcrException(allowed.error ?: "The PDF allowance for today is used up.")
+        }
+        val file = PdfExporter.export(
+            context = context(),
+            pages = listOf(PdfExporter.Page(title = scan.title, body = scan.extractedText)),
+            fileName = "scan-$id.pdf",
+        )
+        _state.update { it.copy(exported = file) }
+    }
+
+    fun exportFolderPdf(folderId: Long) = busy("Building the PDF") {
+        val folder = folders.findById(folderId) ?: throw OcrException("That folder was deleted.")
+        val pages = scans.scansInFolder(folderId)
+        if (pages.isEmpty()) throw OcrException("That folder has no pages.")
+        val allowed = scans.reservePdfExport()
+        if (!allowed.success) {
+            throw OcrException(allowed.error ?: "The PDF allowance for today is used up.")
+        }
+        val file = PdfExporter.export(
+            context = context(),
+            pages = pages.map { PdfExporter.Page(title = it.title, body = it.extractedText) },
+            fileName = "folder-$folderId.pdf",
+        )
+        _state.update { it.copy(exported = file, message = "${folder.name}: ${pages.size} page(s).") }
+    }
+
+    fun deleteScan(id: Long) = busy("Moving to trash") { scans.softDelete(id) }
+
+    fun restoreScan(id: Long) = busy("Restoring") { scans.restore(id) }
+
+    fun deleteScanForever(id: Long) = busy("Deleting") {
+        if (_state.value.draftScanId == id) {
+            _state.update { it.copy(draft = "", draftScanId = null) }
+        }
+        scans.deleteHard(id)
+    }
+
+    fun deleteFolder(id: Long) = busy("Deleting folder") { folders.softDelete(id) }
+
+    fun backup() = busy("Writing the backup") {
+        val file = backups.exportJson()
+        _state.update { it.copy(exported = file, message = "Backup ready.") }
+    }
+
+    fun restoreBackup(uri: Uri) = busy("Restoring the backup") {
+        val result = backups.importJson(uri)
+        _state.update {
+            it.copy(
+                message = "Restored ${result.scans} scan(s) and ${result.folders} folder(s)" +
+                    if (result.skipped > 0) ", skipped ${result.skipped} already present" else "",
+            )
         }
     }
 
+    fun consumeExported() = _state.update { it.copy(exported = null) }
+
     fun dismissError() = _state.update { it.copy(error = null) }
+
+    fun dismissMessage() = _state.update { it.copy(message = null) }
+
+    private fun busy(label: String, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            _state.update { it.copy(isBusy = true, busyLabel = label, error = null, message = null) }
+            runCatching { block() }
+                .onFailure { error -> _state.update { it.copy(error = error.friendlyMessage()) } }
+            _state.update { it.copy(isBusy = false, busyLabel = null) }
+        }
+    }
+
+    private fun context() = scans.appContext
 
     private fun Throwable.friendlyMessage(): String =
         message?.takeIf { it.isNotBlank() } ?: "Something went wrong. Check your connection."

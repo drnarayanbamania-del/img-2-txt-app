@@ -13,6 +13,10 @@ interface FolderDao {
     @Query("SELECT * FROM folders WHERE isDeleted = 0 ORDER BY createdAt DESC")
     fun observeActive(): Flow<List<FolderEntity>>
 
+    /** Every folder, deleted ones included, for the JSON backup. */
+    @Query("SELECT * FROM folders ORDER BY createdAt ASC")
+    suspend fun all(): List<FolderEntity>
+
     @Query("SELECT * FROM folders WHERE id = :id")
     suspend fun findById(id: Long): FolderEntity?
 
@@ -22,6 +26,7 @@ interface FolderDao {
     @Query(
         """
         SELECT f.id AS folderId,
+               f.name AS name,
                COUNT(s.id) AS pageCount,
                COALESCE(SUM(s.wordCount), 0) AS wordCount,
                (SELECT s2.imageUri FROM scans s2
@@ -50,4 +55,7 @@ interface FolderDao {
 
     @Query("DELETE FROM folders WHERE id = :id")
     suspend fun deleteHard(id: Long)
+
+    @Query("DELETE FROM folders WHERE isDeleted = 1 AND deletedAt IS NOT NULL AND deletedAt <= :cutoff")
+    suspend fun purgeDeletedBefore(cutoff: Long): Int
 }

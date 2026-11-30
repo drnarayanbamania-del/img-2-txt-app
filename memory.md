@@ -76,6 +76,54 @@ The shipped OCR is ML Kit text recognition plus Gemini calls straight from the a
 
 ## Change log
 
+### 2026-11-30 — competitor listing checked, its features built into `android/`
+
+Checked the Play listing the owner pointed at — **Handwriting to Text: AI OCR** by AiTricker,
+package `com.handwritingtotext.aitricker` (same namespace as `android/`). Its advertised
+features: camera/gallery capture, AI OCR, batch of up to 20 pages into one folder, PDF
+export, on-device translation of 20+ languages, auto language detection, editable text,
+trash with 30-day restore, JSON backup/restore, free/premium/pro one-time tiers.
+
+Built into the `android/` reconstruction (the shipped `com.handwritingocr` dex still has no
+source here, so nothing in this repo changes what the distributed APK does):
+
+- camera capture through `FileProvider` and `ACTION_IMAGE_CAPTURE` (no CAMERA permission
+  declared, so no runtime grant is needed), plus a multi-page photo picker;
+- `BatchRepository` → one `batchScan` call, up to `MAX_PAGES = 20`, saved as one folder with
+  `pageOrder` = pick order; unreadable pages are counted, a refused batch deletes its folder;
+- editable recognised text (`ScanDao.updateText`) that refreshes title/word/char counts;
+- on-device PDF export (`core/document/PdfExporter`, platform `PdfDocument`, A4, word wrap,
+  continuation sheets, page numbers) for a scan or a whole folder, gated by `pdfExport`;
+- trash restore plus a 30-day purge on launch (`ScanRepository.trashCutoff`);
+- JSON backup/restore (`BackupRepository`, folders referenced by position, duplicates
+  skipped by `(createdAt, title)`);
+- copy/share of text and of exported files.
+
+Not built: on-device translation, purchase verification, flip-book screens, language
+picker, folder rename, cross-device sync.
+
+**Toolchain now exists** (all gitignored): Android SDK command-line tools at
+`out/tools/sdk` with `platforms;android-35`, `build-tools;35.0.0` (AGP also pulls 34.0.0 on
+first build) and `platform-tools`; JDK 21 at `out/tools/jdk-21.0.5+11`.
+
+```bash
+cd android
+export JAVA_HOME="$(cygpath -w "$PWD/../out/tools/jdk-21.0.5+11")"
+./gradlew --no-daemon :app:testDebugUnitTest
+```
+
+- `local.properties` must carry `sdk.dir` with **forward slashes** (`cygpath -m`); a
+  backslash path fails with `java.io.IOException: The filename, directory name, or volume
+  label syntax is incorrect`.
+- `:app:compileDebugKotlin` succeeds; the suite is 37 tests, all green. Two of the new
+  tests first failed on wrong expectations (word/char counts of an edited string; a backup
+  restored into the same DB is skipped as duplicate) — the tests were corrected, not the
+  production code.
+- First build downloads Gradle 8.9 + AGP and takes ~4 minutes; a full Robolectric run
+  ~5 minutes, so run it in the background and poll the log.
+- `batchScan`'s `pages[]`/`pageIndex` contract is taken from the decompiled models and is
+  still unverified against a live backend.
+
 ### 2026-11-30 — APKs moved to GitHub Release
 
 - Both builds uploaded to GitHub Release `v0.1.0` with real filenames and documented sizes/hashes; release notes carry the table and the signing-cert hash.

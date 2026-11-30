@@ -6,8 +6,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,18 +19,33 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.handwritingtotext.aitricker.BuildConfig
 import com.handwritingtotext.aitricker.R
+import com.handwritingtotext.aitricker.core.image.CameraCapture
+import com.handwritingtotext.aitricker.core.share.Sharing
+import com.handwritingtotext.aitricker.data.db.FolderSummary
 import com.handwritingtotext.aitricker.data.db.ScanEntity
+import com.handwritingtotext.aitricker.data.repository.BatchRepository
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -38,92 +53,276 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     state: HomeUiState,
-    onPickImage: (Uri) -> Unit,
+    onPickPages: (List<Uri>) -> Unit,
+    onCapture: (Uri) -> Unit,
+    onDraftChange: (String) -> Unit,
+    onSaveDraft: () -> Unit,
+    onExportScan: (Long) -> Unit,
+    onExportFolder: (Long) -> Unit,
+    onDeleteScan: (Long) -> Unit,
+    onRestoreScan: (Long) -> Unit,
+    onDeleteScanForever: (Long) -> Unit,
+    onDeleteFolder: (Long) -> Unit,
+    onBackup: () -> Unit,
+    onRestoreBackup: (Uri) -> Unit,
     onRefreshStatus: () -> Unit,
+    onShareFile: (File) -> Unit,
+    onConsumeExported: () -> Unit,
     onDismissError: () -> Unit,
 ) {
-    val imagePicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia(),
-    ) { uri -> if (uri != null) onPickImage(uri) }
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var pendingCapture by remember { mutableStateOf<Uri?>(null) }
+
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val uri = pendingCapture
+        pendingCapture = null
+        if (saved && uri != null) onCapture(uri)
+    }
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(BatchRepository.MAX_PAGES),
+    ) { picked -> if (picked.isNotEmpty()) onPickPages(picked) }
+    val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onRestoreBackup(uri)
+    }
+
+    LaunchedEffect(state.exported) {
+        state.exported?.let { file ->
+            onShareFile(file)
+            onConsumeExported()
+        }
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(20.dp),
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineSmall,
-            )
+            item {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+            }
 
-            StatusCard(state = state, onRefreshStatus = onRefreshStatus)
+            item { StatusCard(state = state, onRefreshStatus = onRefreshStatus) }
 
-            Button(
-                onClick = {
-                    imagePicker.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                    )
-                },
-                enabled = !state.isBusy,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.action_pick_image))
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val uri = CameraCapture.newCaptureUri(context)
+                            pendingCapture = uri
+                            camera.launch(uri)
+                        },
+                        enabled = !state.isBusy,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.action_camera))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            picker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
+                        enabled = !state.isBusy,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.action_pick_pages))
+                    }
+                }
+            }
+
+            item {
+                Text(
+                    text = stringResource(R.string.hint_batch),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
 
             if (state.isBusy) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    CircularProgressIndicator()
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator()
+                        Text(
+                            text = state.busyLabel.orEmpty(),
+                            modifier = Modifier.padding(start = 12.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
             }
 
             state.error?.let { message ->
-                ErrorRow(message = message, onDismissError = onDismissError)
-            }
-
-            state.lastText?.let { text ->
-                Text(
-                    text = stringResource(R.string.label_result),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = text,
-                        modifier = Modifier.padding(12.dp),
-                        maxLines = 8,
-                        overflow = TextOverflow.Ellipsis,
+                item {
+                    NoticeRow(
+                        message = message,
+                        color = MaterialTheme.colorScheme.error,
+                        onDismiss = onDismissError,
                     )
                 }
             }
 
-            HorizontalDivider()
+            state.message?.let { message ->
+                item {
+                    NoticeRow(
+                        message = message,
+                        color = MaterialTheme.colorScheme.primary,
+                        onDismiss = null,
+                    )
+                }
+            }
 
-            Text(
-                text = stringResource(R.string.label_scans),
-                style = MaterialTheme.typography.titleMedium,
-            )
+            if (state.draft.isNotBlank()) {
+                item {
+                    DraftCard(
+                        state = state,
+                        onDraftChange = onDraftChange,
+                        onSaveDraft = onSaveDraft,
+                        onExportScan = onExportScan,
+                        onCopy = { clipboard.setText(AnnotatedString(state.draft)) },
+                        onShare = { Sharing.text(context, state.draft) },
+                    )
+                }
+            }
 
-            if (state.scans.isEmpty()) {
+            item {
                 Text(
-                    text = stringResource(R.string.empty_scans),
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = stringResource(R.string.label_folders),
+                    style = MaterialTheme.typography.titleMedium,
                 )
+            }
+            if (state.folders.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.empty_folders),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(state.scans, key = { it.id }) { scan -> ScanRow(scan) }
+                items(state.folders, key = { "folder-${it.folderId}" }) { folder ->
+                    FolderRow(
+                        folder = folder,
+                        enabled = !state.isBusy,
+                        onExport = { onExportFolder(folder.folderId) },
+                        onDelete = { onDeleteFolder(folder.folderId) },
+                    )
+                }
+            }
+
+            item { HorizontalDivider() }
+
+            item {
+                Text(
+                    text = stringResource(R.string.label_scans),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            if (state.scans.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.empty_scans),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            } else {
+                items(state.scans, key = { "scan-${it.id}" }) { scan ->
+                    ScanRow(
+                        scan = scan,
+                        enabled = !state.isBusy,
+                        onExport = { onExportScan(scan.id) },
+                        onDelete = { onDeleteScan(scan.id) },
+                    )
+                }
+            }
+
+            item { HorizontalDivider() }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.label_trash),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = "${state.trash.size}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            item {
+                Text(
+                    text = stringResource(R.string.note_trash_retention),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (state.trash.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.empty_trash),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            } else {
+                items(state.trash, key = { "trash-${it.id}" }) { scan ->
+                    TrashRow(
+                        scan = scan,
+                        enabled = !state.isBusy,
+                        onRestore = { onRestoreScan(scan.id) },
+                        onDeleteForever = { onDeleteScanForever(scan.id) },
+                    )
+                }
+            }
+
+            item { HorizontalDivider() }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onBackup,
+                        enabled = !state.isBusy,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.action_backup))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            backupPicker.launch(
+                                arrayOf("application/json", "text/plain", "application/octet-stream"),
+                            )
+                        },
+                        enabled = !state.isBusy,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.action_restore_backup))
+                    }
                 }
             }
 
             if (BuildConfig.API_BASE_URL.contains("example.com")) {
-                Text(
-                    text = stringResource(R.string.error_missing_api),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
+                item {
+                    Text(
+                        text = stringResource(R.string.error_missing_api),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
     }
@@ -139,7 +338,10 @@ private fun StatusCard(state: HomeUiState, onRefreshStatus: () -> Unit) {
             )
             val status = state.status
             if (status == null) {
-                Text(text = "Not loaded yet.", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = stringResource(R.string.status_not_loaded),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             } else {
                 Text(
                     text = "Tier: ${status.tier} - scans used ${status.scanCount} of ${status.scanLimit}",
@@ -159,7 +361,80 @@ private fun StatusCard(state: HomeUiState, onRefreshStatus: () -> Unit) {
 }
 
 @Composable
-private fun ScanRow(scan: ScanEntity) {
+private fun DraftCard(
+    state: HomeUiState,
+    onDraftChange: (String) -> Unit,
+    onSaveDraft: () -> Unit,
+    onExportScan: (Long) -> Unit,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.label_result),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            OutlinedTextField(
+                value = state.draft,
+                onValueChange = onDraftChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(200.dp),
+                textStyle = MaterialTheme.typography.bodySmall,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(onClick = onSaveDraft, enabled = !state.isBusy) {
+                    Text(stringResource(R.string.action_save))
+                }
+                TextButton(onClick = onCopy) {
+                    Text(stringResource(R.string.action_copy))
+                }
+                TextButton(onClick = onShare) {
+                    Text(stringResource(R.string.action_share))
+                }
+                TextButton(
+                    onClick = { state.draftScanId?.let(onExportScan) },
+                    enabled = !state.isBusy && state.draftScanId != null,
+                ) {
+                    Text(stringResource(R.string.action_export_pdf))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderRow(
+    folder: FolderSummary,
+    enabled: Boolean,
+    onExport: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(text = folder.name, style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = "${folder.pageCount} page(s) - ${folder.wordCount} words",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onExport, enabled = enabled) {
+                    Text(stringResource(R.string.action_export_pdf))
+                }
+                TextButton(onClick = onDelete, enabled = enabled) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScanRow(scan: ScanEntity, enabled: Boolean, onExport: () -> Unit, onDelete: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(text = scan.title, style = MaterialTheme.typography.titleSmall)
@@ -167,19 +442,49 @@ private fun ScanRow(scan: ScanEntity) {
                 text = "${scan.wordCount} words - ${formatDate(scan.createdAt)}",
                 style = MaterialTheme.typography.bodySmall,
             )
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = scan.extractedText,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onExport, enabled = enabled) {
+                    Text(stringResource(R.string.action_export_pdf))
+                }
+                TextButton(onClick = onDelete, enabled = enabled) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun ErrorRow(message: String, onDismissError: () -> Unit) {
+private fun TrashRow(
+    scan: ScanEntity,
+    enabled: Boolean,
+    onRestore: () -> Unit,
+    onDeleteForever: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(text = scan.title, style = MaterialTheme.typography.titleSmall)
+            Text(text = scan.extractedText, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onRestore, enabled = enabled) {
+                    Text(stringResource(R.string.action_restore))
+                }
+                TextButton(onClick = onDeleteForever, enabled = enabled) {
+                    Text(stringResource(R.string.action_delete_forever))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoticeRow(message: String, color: androidx.compose.ui.graphics.Color, onDismiss: (() -> Unit)?) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -187,11 +492,13 @@ private fun ErrorRow(message: String, onDismissError: () -> Unit) {
     ) {
         Text(
             text = message,
-            color = MaterialTheme.colorScheme.error,
+            color = color,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onDismissError) { Text("Dismiss") }
+        onDismiss?.let { dismiss ->
+            TextButton(onClick = dismiss) { Text("Dismiss") }
+        }
     }
 }
 

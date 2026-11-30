@@ -20,6 +20,7 @@ import com.handwritingtotext.aitricker.core.network.model.VerifyPurchaseRequest
 import com.handwritingtotext.aitricker.core.network.model.VerifyPurchaseResponse
 import com.handwritingtotext.aitricker.data.db.AppDatabase
 import com.handwritingtotext.aitricker.data.db.ScanDao
+import com.handwritingtotext.aitricker.data.db.ScanEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -124,6 +125,63 @@ class ScanRepositoryTest {
 
         assertEquals("No text was found in that image.", thrown?.message)
     }
+
+    @Test
+    fun editingTheTextRefreshesTitleAndCounts() = runTest {
+        api.response = OcrResponse(success = true, text = "first")
+        val saved = repository.recognize(page)
+
+        val updated = repository.updateText(saved.id, "  edited title line\nsecond line ")
+
+        assertEquals("edited title line", updated?.title)
+        assertEquals("edited title line\nsecond line", updated?.extractedText)
+        assertEquals(5, updated?.wordCount)
+        assertEquals(29, updated?.charCount)
+
+        val stored = scanDao.observeActive().first().single()
+        assertEquals("edited title line", stored.title)
+        assertEquals(5, stored.wordCount)
+        assertEquals(29, stored.charCount)
+    }
+
+    @Test
+    fun editingRefusesEmptyText() = runTest {
+        api.response = OcrResponse(success = true, text = "first")
+        val saved = repository.recognize(page)
+
+        val thrown = runCatching { repository.updateText(saved.id, "   ") }.exceptionOrNull()
+
+        assertTrue(thrown is OcrException)
+        assertEquals("The text cannot be empty.", thrown?.message)
+        assertEquals("first", scanDao.observeActive().first().single().extractedText)
+    }
+
+    @Test
+    fun purgeDropsOnlyTrashOlderThanThirtyDays() = runTest {
+        val oldId = insertScan("old")
+        val recentId = insertScan("recent")
+        val cutoff = ScanRepository.trashCutoff()
+        scanDao.softDelete(oldId, deletedAt = cutoff - 1_000L)
+        scanDao.softDelete(recentId, deletedAt = cutoff + 1_000L)
+
+        val purged = repository.purgeExpiredTrash()
+
+        assertEquals(1, purged)
+        assertNull(scanDao.findById(oldId))
+        assertEquals("recent", scanDao.findById(recentId)?.extractedText)
+    }
+
+    private suspend fun insertScan(text: String): Long = scanDao.upsert(
+        ScanEntity(
+            title = text,
+            extractedText = text,
+            language = "en",
+            wordCount = 1,
+            charCount = text.length,
+            imageUri = "content://test/$text",
+            createdAt = 1L,
+        ),
+    )
 }
 
 private class FakeOcrApiService(var response: OcrResponse = OcrResponse()) : OcrApiService {

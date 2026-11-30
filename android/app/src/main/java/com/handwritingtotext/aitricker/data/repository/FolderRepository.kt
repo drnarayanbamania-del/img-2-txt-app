@@ -23,6 +23,10 @@ class FolderRepository(private val folderDao: FolderDao) {
         )
     }
 
+    suspend fun findById(id: Long): FolderEntity? = withContext(Dispatchers.IO) {
+        folderDao.findById(id)
+    }
+
     suspend fun rename(id: Long, name: String) = withContext(Dispatchers.IO) {
         val folder = folderDao.findById(id) ?: return@withContext
         folderDao.update(folder.copy(name = name))
@@ -36,6 +40,10 @@ class FolderRepository(private val folderDao: FolderDao) {
 
     suspend fun deleteHard(id: Long) = withContext(Dispatchers.IO) { folderDao.deleteHard(id) }
 
+    suspend fun purgeExpiredTrash(now: Long = System.currentTimeMillis()): Int = withContext(Dispatchers.IO) {
+        folderDao.purgeDeletedBefore(ScanRepository.trashCutoff(now))
+    }
+
     /** The server identifies a folder by this key, so it is generated once and kept. */
-    private fun newServerKey(): String = UUID.randomUUID().toString().replace("-", "")
+    fun newServerKey(): String = UUID.randomUUID().toString().replace("-", "")
 }

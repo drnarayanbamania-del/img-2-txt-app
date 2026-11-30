@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.handwritingtotext.aitricker.HandwritingApp
+import com.handwritingtotext.aitricker.core.share.Sharing
 
 class MainActivity : ComponentActivity() {
 
@@ -21,7 +22,12 @@ class MainActivity : ComponentActivity() {
                 val homeViewModel: HomeViewModel = viewModel(
                     factory = viewModelFactory {
                         initializer {
-                            HomeViewModel(container.scanRepository)
+                            HomeViewModel(
+                                scans = container.scanRepository,
+                                folders = container.folderRepository,
+                                batches = container.batchRepository,
+                                backups = container.backupRepository,
+                            )
                         }
                     },
                 )
@@ -29,8 +35,24 @@ class MainActivity : ComponentActivity() {
 
                 HomeScreen(
                     state = state.value,
-                    onPickImage = homeViewModel::recognize,
+                    onPickPages = homeViewModel::scanBatch,
+                    onCapture = homeViewModel::recognize,
+                    onDraftChange = homeViewModel::editDraft,
+                    onSaveDraft = homeViewModel::saveDraft,
+                    onExportScan = homeViewModel::exportScanPdf,
+                    onExportFolder = homeViewModel::exportFolderPdf,
+                    onDeleteScan = homeViewModel::deleteScan,
+                    onRestoreScan = homeViewModel::restoreScan,
+                    onDeleteScanForever = homeViewModel::deleteScanForever,
+                    onDeleteFolder = homeViewModel::deleteFolder,
+                    onBackup = homeViewModel::backup,
+                    onRestoreBackup = homeViewModel::restoreBackup,
                     onRefreshStatus = homeViewModel::refreshStatus,
+                    onShareFile = { file ->
+                        val mimeType = if (file.extension == "json") "application/json" else "application/pdf"
+                        Sharing.file(this@MainActivity, file, mimeType)
+                    },
+                    onConsumeExported = homeViewModel::consumeExported,
                     onDismissError = homeViewModel::dismissError,
                 )
             }
