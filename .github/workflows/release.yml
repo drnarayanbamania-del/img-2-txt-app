@@ -1,0 +1,156 @@
+name: Android release APK
+
+# Builds an installable, scanning APK with the OCR backend host supplied at run time and
+# attaches it to a GitHub release. The host cannot be recovered from the decompiled app, so
+# without this input every build keeps the placeholder and scanning cannot work.
+on:
+  workflow_dispatch:
+    inputs:
+      apiBaseUrl:
+        description: 'OCR backend base URL to bake in, e.g. https://your-host/ (the placeholder is rejected)'
+        required: true
+        type: string
+      abiFilter:
+        description: 'ABI slice to ship'
+        required: true
+        default: 'arm64-v8a'
+        type: choice
+        options:
+          - arm64-v8a
+          - universal
+      tag:
+        description: 'Release tag to attach the APK to (created if missing)'
+        required: true
+        default: 'debug-latest'
+        type: string
+      prerelease:
+        description: 'Publish as a pre-release'
+        required: true
+        default: true
+        type: boolean
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+# Publishing the asset needs write access; the rest is read-only.
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: android
+    env:
+      API_BASE_URL: ${{ inputs.apiBaseUrl }}
+      ABI_FILTER: ${{ inputs.abiFilter }}
+      TAG: ${{ inputs.tag }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # The ubuntu image ships the SDK, so no setup action is needed. setup-android@v3
+      # fails here: it tries to install the retired "tools" package.
+      - name: Install SDK platform and build tools
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      # AGP generates a random debug key per runner, which would make every download a fresh
+      # signature and force an uninstall. Caching the keystore keeps one stable debug key
+      # across runs (and across the APKs already published from this machine, only if the
+      # same key is used — it is not, so see the README's install note).
+      - name: Reuse the debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+
+      - name: Validate the OCR backend host
+        run: |
+          url="${API_BASE_URL%/}/"
+          case "$url" in
+            http://*|https://*) ;;
+            *)
+              echo "::error::apiBaseUrl must start with http:// or https:// (got: $url)"
+              exit 1
+              ;;
+          esac
+          case "$url" in
+            *example.com*)
+              echo "::error::apiBaseUrl is still the placeholder host; pass the real OCR backend."
+              exit 1
+              ;;
+          esac
+          echo "API_BASE_URL=$url" >> "$GITHUB_ENV"
+          echo "Building against $url"
+
+      - name: Unit tests
+        run: ./gradlew --no-daemon --console=plain testDebugUnitTest -PapiBaseUrl="$API_BASE_URL"
+
+      - name: Assemble debug APK
+        run: |
+          args=(-PapiBaseUrl="$API_BASE_URL")
+          if [ "$ABI_FILTER" != "universal" ]; then
+            args+=(-PabiFilter="$ABI_FILTER")
+          fi
+          ./gradlew --no-daemon --console=plain assembleDebug "${args[@]}"
+
+      - name: Stage the APK and print its hash
+        run: |
+          mkdir -p dist
+          if [ "$ABI_FILTER" = "universal" ]; then
+            suffix=""
+          else
+            suffix="-$ABI_FILTER"
+          fi
+          name="handwriting-to-text-0.1.0-debug${suffix}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/$name"
+          echo "ASSET_NAME=$name" >> "$GITHUB_ENV"
+          {
+            echo "### $name"
+            echo '```'
+            sha256sum "dist/$name"
+            ls -l "dist/$name" | awk '{print $5 " bytes"}'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            prerelease_flag=()
+            if [ "$PRERELEASE" = "true" ]; then prerelease_flag=(--prerelease); fi
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --title "Handwriting to Text — debug build" \
+              --notes "Debug builds of the android/ module. The APK is built with the OCR backend host supplied to the workflow, so scanning works; the host is not written into these notes." \
+              "${prerelease_flag[@]}"
+          fi
+          gh release upload "$TAG" "dist/$ASSET_NAME" --clobber
+          echo "Download: https://github.com/${REPOSITORY}/releases/download/${TAG}/${ASSET_NAME}"

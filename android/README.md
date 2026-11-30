@@ -68,6 +68,28 @@ Note: the wrapper scripts and jar have never been executed here, because this ma
 has no JDK. The first real build needs JDK 17 and the Android SDK on `PATH` or via
 `local.properties` (`sdk.dir=...`).
 
+## Publishing a scanning build (GitHub Actions)
+
+`.github/workflows/release.yml` — workflow **Android release APK**, run via
+`workflow_dispatch` — bakes the OCR backend host into the APK and attaches it to a release,
+so a downloaded file can actually scan:
+
+| Input | Effect |
+|---|---|
+| `apiBaseUrl` | **required**; normalised to end with `/`; rejected when it is not `http(s)://` or is still the `ocr.example.com` placeholder |
+| `abiFilter` | `arm64-v8a` (small download) or `universal` |
+| `tag` | release to attach to, default `debug-latest`, created when missing |
+| `prerelease` | mark that release as a pre-release |
+
+It runs the unit tests, builds `assembleDebug -PapiBaseUrl=… [-PabiFilter=…]`, uploads
+`handwriting-to-text-0.1.0-debug[-<abi>].apk` with `--clobber`, and prints the download URL
+and SHA-256 (also in the job summary). The host is not written into the public release notes.
+
+The CI build is signed with the runner's **debug key**, which is cached (`android-debug-keystore-v1`)
+so later CI builds update in place — but it differs from a locally built debug APK's key, so
+uninstall one before installing the other. `android.yml` also accepts `apiBaseUrl` and uploads
+a CI artifact, which is handy but needs a GitHub login to download.
+
 ## App Check (required by the real backend)
 
 The released backend answers `403 {"success":false,"error":"Unauthorized"}` unless a

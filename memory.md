@@ -171,6 +171,34 @@ runs `MIGRATION_5_6` against it, asserting the column appears, old rows survive 
 value and the column accepts a write). Not verified without a device: ML Kit's real
 accuracy/confidence on handwritten pages and how the new language line renders.
 
+### 2026-11-30 — release workflow takes the OCR backend host
+
+`.github/workflows/release.yml` (**Android release APK**) is new. `.github/workflows/android.yml`
+already had an `apiBaseUrl` input, but it only produced a CI artifact (needs a GitHub login,
+zipped). The release workflow builds the APK with the host baked in and publishes it as a
+release asset, so the downloaded file can scan.
+
+Inputs: `apiBaseUrl` (required), `abiFilter` (`arm64-v8a` default, or `universal`), `tag`
+(default `debug-latest`, created when missing), `prerelease` (default true). Steps: SDK
+install, URL normalisation/validation (adds the trailing slash Retrofit needs, rejects
+non-http(s) and any `example.com` host so a placeholder build cannot be published), unit
+tests, `assembleDebug -PapiBaseUrl=… [-PabiFilter=…]`, stage as
+`handwriting-to-text-0.1.0-debug[-<abi>].apk`, `gh release create/upload --clobber`, and the
+SHA-256 goes to the job summary. `permissions: contents: write`; the host is not put in the
+public notes.
+
+The runner's debug key is cached (`android-debug-keystore-v1`) so successive CI builds update
+in place; it still differs from the local machine's debug key, so a local debug build must be
+uninstalled before installing a CI one.
+
+Verified locally (Actions cannot run here): both workflow files parse (Bun YAML) and every
+`run:` block passes `bash -n` (`out/apk/check-workflows.mjs`); the URL rules were exercised
+(`https://api.myserver.in/ocr` → `…/ocr/` OK, `https://ocr.example.com/` rejected,
+`ftp://host` rejected, `http://192.168.1.5:8080` OK); and
+`assembleDebug -PapiBaseUrl=https://demo.example.org/ocr/ -PabiFilter=arm64-v8a` produced an
+APK whose `BuildConfig.API_BASE_URL` is exactly that URL. Not verified: a real Actions run,
+`gh release` behaviour on the runner, and the APK against a live backend (host still unknown).
+
 ### 2026-11-30 — debug APK published for phone testing
 
 Built the `android/` reconstruction with the SDK in `out/tools/sdk`:
