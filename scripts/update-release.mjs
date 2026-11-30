@@ -10,7 +10,9 @@
  *   --html PATH        page to rewrite (default: public/index.html)
  *   --dry-run          print what would change, write nothing
  *   --verify           download the assets the page links to and check their real
- *                      sizes and SHA-256 against the page; edits nothing
+ *                      sizes and SHA-256 against the page; also fetch the deployed
+ *                      page and compare it with the local file; edits nothing
+ *   --url URL          deployed page that --verify compares (default: production)
  *
  * The two inputs are the signed builds, in that order: the arm64-v8a-only APK
  * first, the universal (armeabi-v7a + arm64-v8a) APK second. Files are published
@@ -26,8 +28,10 @@ import { createHash } from 'node:crypto';
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 
+const PRODUCTION_URL = 'https://bamania-s-writing-to-text-download-55a5w2.freebuff.site/';
+
 const USAGE = `Usage: node scripts/update-release.mjs <arm64.apk> <universal.apk> --version vX.Y.Z [--build N] [--html public/index.html] [--dry-run]
-       node scripts/update-release.mjs --verify [--html public/index.html]`;
+       node scripts/update-release.mjs --verify [--html public/index.html] [--url https://…]`;
 
 function fail(message) {
   console.error(`error: ${message}`);
@@ -41,13 +45,14 @@ function warn(message) {
 // ---- arguments ------------------------------------------------------------
 
 const files = [];
-const opts = { version: null, build: null, html: 'public/index.html', dryRun: false, verify: false };
+const opts = { version: null, build: null, html: 'public/index.html', url: PRODUCTION_URL, dryRun: false, verify: false };
 
 for (let i = 0; i < process.argv.length - 2; i++) {
   const arg = process.argv[i + 2];
   if (arg === '--version' || arg === '-v') opts.version = process.argv[i++ + 3] ?? null;
   else if (arg === '--build') opts.build = process.argv[i++ + 3] ?? null;
   else if (arg === '--html') opts.html = process.argv[i++ + 3] ?? null;
+  else if (arg === '--url') opts.url = process.argv[i++ + 3] ?? null;
   else if (arg === '--dry-run') opts.dryRun = true;
   else if (arg === '--verify') opts.verify = true;
   else if (arg === '--help' || arg === '-h') {
@@ -219,12 +224,13 @@ console.log(`  ${universal.name}`);
  * writes. Returns the number of problems found.
  */
 async function verifyPage() {
-  let html;
+  let source;
   try {
-    html = readFileSync(opts.html, 'utf8');
+    source = readFileSync(opts.html);
   } catch {
     fail(`cannot read ${opts.html}`);
   }
+  const html = source.toString('utf8');
 
   const badge = (html.match(/<span class="badge">([^<]*)<\/span>/) ?? [])[1];
   const pageVersion = (badge?.match(/v(\d+(?:\.\d+)+)/) ?? [])[1];
@@ -311,8 +317,54 @@ async function verifyPage() {
     }
   }
 
+  problems += await checkDeployedPage(source);
+
   console.log('');
-  if (problems === 0) console.log(`all ${entries.length} assets match ${opts.html}`);
-  else console.log(`${problems} problem${problems === 1 ? '' : 's'} found — ${opts.html} was not changed`);
+  if (problems === 0) console.log(`no problems — the deployed page and both release assets match ${opts.html}`);
+  else console.log(`${problems} problem${problems === 1 ? '' : 's'} found — nothing was changed`);
+  return problems;
+}
+
+/**
+ * Fetches the deployed copy of the page and compares it byte for byte with the
+ * local file. Returns the number of problems found.
+ */
+async function checkDeployedPage(localBytes) {
+  const localHash = createHash('sha256').update(localBytes).digest('hex');
+  console.log(`\ndeployed page  ${opts.url}`);
+
+  let response;
+  try {
+    response = await fetch(opts.url, { headers: { 'cache-control': 'no-cache', pragma: 'no-cache' } });
+  } catch (error) {
+    console.log(`  download FAILED — ${error.message}`);
+    return 1;
+  }
+  if (!response.ok) {
+    console.log(`  download FAILED — HTTP ${response.status}`);
+    return 1;
+  }
+
+  const live = new Uint8Array(await response.arrayBuffer());
+  const liveHash = createHash('sha256').update(live).digest('hex');
+  let problems = 0;
+
+  console.log(`  HTTP ${response.status} · ${fmtBytes(live.length)} bytes`);
+  if (live.length === localBytes.length) {
+    console.log(`  size   ok (${fmtBytes(localBytes.length)} bytes)`);
+  } else {
+    problems++;
+    console.log(`  size   MISMATCH — repo: ${fmtBytes(localBytes.length)} bytes, deployed: ${fmtBytes(live.length)} bytes`);
+  }
+
+  if (liveHash === localHash) {
+    console.log(`  sha256 ok (${liveHash})`);
+  } else {
+    problems++;
+    console.log('  sha256 MISMATCH — the deployed page is not this file (deploy missing or stale)');
+    console.log(`    repo  ${localHash}`);
+    console.log(`    live  ${liveHash}`);
+  }
+
   return problems;
 }
