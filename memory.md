@@ -88,6 +88,14 @@ The shipped OCR is ML Kit text recognition plus Gemini calls straight from the a
 - The displayed phone URL and `public/qr-download.png` pointed at the **preview** domain; both now point at production. QR is 600×600, EC level M, margin 2, black on white, 4,568 bytes.
 - Committed as `3186196` and pushed to `main`; production and preview redeployed and both verified byte-identical to the repo (`index.html` `44c2edcd…`, `qr-download.png` `9334ce63…`).
 
+### 2026-11-30 — OCR layout decompiled (JDK 21 + jadx in `out/tools/`)
+
+- Tooling now available without admin rights: Temurin JDK 21 and jadx 1.5.0 unpacked under `out/tools/` (gitignored); decompiled sources at `out/jadx-src/sources` (`java -cp out/tools/jadx/lib/jadx-1.5.0-all.jar jadx.cli.JadxCLI --no-res -d out/jadx-src <apk>`).
+- On-device path (`j3/b` DynamicOcrEngine → `j3/o`): no key → `o`; key → `j3/d`, which tries Gemini and falls back to `o` when the reply is an error.
+- `j3/o.e()` returns `Text.getText()` (flat) for the ENGLISH and HINDI branches; only the AUTO branch (`j3/j`) builds `PositionedLine`s from `textBlocks → lines → elements` boxes and runs `O2.AbstractC0427l0.b` (rows grouped by vertical mid-point, cells merged by x-gap ≤ max(width·0.02, 12), cells joined with `" | "`, rows with `\n`; requires ≥3 rows and ≥half with ≥2 cells, else null → flat fallback). Paragraph/blank-line structure is never produced.
+- Gemini path (`j3/f`, `j3/g`) sends the prompt in `j3/f` (line breaks, `" | "` rows) and uses `OcrPayload.text` verbatim (only `title` is derived, edges trimmed) — no newline flattening there.
+- Conclusion: the layout gap is in the on-device path, not in the Gemini reply parsing.
+
 ### 2026-11-30 — `scripts/patch-admin-pin.mjs` and unsigned `141279` builds
 
 - `bun scripts/patch-admin-pin.mjs <apk> --to 141279 [--from 246810] [--out path]` replaces the 6-digit PIN in `classes.dex` (byte 4471038 in both release builds, single occurrence), recomputes the dex SHA-1 (offset 12, over bytes 32..end) and adler32 (offset 8, over bytes 12..end), and repacks the ZIP: every other entry's compressed bytes, CRC, name, time and attributes are copied verbatim, stored entries are aligned to 4 bytes (`.so` to 4096), and the data-descriptor flag is cleared.
