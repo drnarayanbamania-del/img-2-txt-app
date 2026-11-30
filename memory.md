@@ -88,6 +88,12 @@ The shipped OCR is ML Kit text recognition plus Gemini calls straight from the a
 - The displayed phone URL and `public/qr-download.png` pointed at the **preview** domain; both now point at production. QR is 600×600, EC level M, margin 2, black on white, 4,568 bytes.
 - Committed as `3186196` and pushed to `main`; production and preview redeployed and both verified byte-identical to the repo (`index.html` `44c2edcd…`, `qr-download.png` `9334ce63…`).
 
+### 2026-11-30 — `scripts/patch-admin-pin.mjs` and unsigned `141279` builds
+
+- `bun scripts/patch-admin-pin.mjs <apk> --to 141279 [--from 246810] [--out path]` replaces the 6-digit PIN in `classes.dex` (byte 4471038 in both release builds, single occurrence), recomputes the dex SHA-1 (offset 12, over bytes 32..end) and adler32 (offset 8, over bytes 12..end), and repacks the ZIP: every other entry's compressed bytes, CRC, name, time and attributes are copied verbatim, stored entries are aligned to 4 bytes (`.so` to 4096), and the data-descriptor flag is cleared.
+- Produced `out/*-pin141279-unsigned.apk` for both `v0.1.0` builds (`out/` is gitignored): `unzip -t` clean, 488 / 483 other entries byte-identical after full extraction, new PIN present exactly once, old PIN gone, dex signature and checksum recomputed and valid.
+- The artifacts are **unsigned** and cannot install until signed with the release key (alias `handwriting`, cert `31223a27…a8acf7`) by a machine that has a JDK and Android build-tools; `versionCode` stays 23.
+
 ### 2026-11-30 — `scripts/update-release.mjs` for publishing a build
 
 - One command rewrites the download page for a new release: `bun scripts/update-release.mjs <arm64.apk> <universal.apk> --version vX.Y.Z [--build N] [--html path] [--dry-run]`.
