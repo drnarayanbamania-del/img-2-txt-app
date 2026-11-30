@@ -3,11 +3,13 @@ package com.handwritingtotext.aitricker
 import android.content.Context
 import com.handwritingtotext.aitricker.core.device.DeviceIdStore
 import com.handwritingtotext.aitricker.core.network.ApiClient
+import com.handwritingtotext.aitricker.core.translate.MlKitTranslationEngine
 import com.handwritingtotext.aitricker.data.db.AppDatabase
 import com.handwritingtotext.aitricker.data.repository.BackupRepository
 import com.handwritingtotext.aitricker.data.repository.BatchRepository
 import com.handwritingtotext.aitricker.data.repository.FolderRepository
 import com.handwritingtotext.aitricker.data.repository.ScanRepository
+import com.handwritingtotext.aitricker.data.repository.TranslateRepository
 
 /**
  * Hand-rolled dependency graph: one database, one API client, a few repositories. The
@@ -42,4 +44,7 @@ class AppContainer(context: Context) {
         scanDao = database.scanDao(),
         folderDao = database.folderDao(),
     )
+
+    /** On-device translation; the ML Kit client is created on first use, not here. */
+    val translateRepository = TranslateRepository(MlKitTranslationEngine())
 }

@@ -17,6 +17,9 @@
     <string name="label_scans">Saved scans</string>
     <string name="label_folders">Folders</string>
     <string name="label_trash">Trash</string>
+    <string name="label_translate_to">Translate to</string>
+    <string name="label_translation">Translation</string>
+    <string name="note_translation_download">The first use of a language needs one internet download (about 30 MB); after that it translates offline.</string>
     <string name="label_status">Usage</string>
     <string name="empty_scans">No scans saved yet.</string>
     <string name="empty_folders">No folders yet. Pick up to 20 pages to make one.</string>

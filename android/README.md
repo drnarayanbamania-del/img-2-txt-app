@@ -22,13 +22,17 @@ Implemented, matching the released app's data model:
 - an editor for the recognised text that saves the edit and refreshes title and counts;
 - copy and share of the text, plus an on-device PDF export (single scan or whole
   folder) gated by the server's `pdfExport` allowance;
+- on-device translation via ML Kit (`com.google.mlkit:translate`): 25 languages in a
+  picker, the language pair's model downloads once (about 30 MB, needs internet that once)
+  and translates offline afterwards, with copy/share of the result;
 - trash with restore, deleted scans and folders purged after 30 days;
 - JSON backup and restore of every scan and folder;
 - Compose home screen: tier/usage card, folders, scans, trash, backup buttons;
 - Firebase App Check (`X-Firebase-AppCheck`) so the real backend accepts requests.
 
-Not implemented yet: on-device translation, purchase verification, flip-book screens,
-language picker in the UI, folder renaming, sync/upload to another device.
+Not implemented yet: purchase verification, flip-book screens, auto language detection
+(the OCR service's language is used as the translation source), OCR language picker in the
+UI, folder renaming, sync/upload to another device.
 
 ## Building
 

@@ -88,6 +88,10 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
+    // On-device translation: the model for a language pair downloads once, then works
+    // offline. minSdk 23 is required, and the module's minSdk is 24.
+    implementation("com.google.mlkit:translate:17.0.3")
+
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")

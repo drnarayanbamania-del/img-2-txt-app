@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,11 +13,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,6 +46,7 @@ import com.handwritingtotext.aitricker.BuildConfig
 import com.handwritingtotext.aitricker.R
 import com.handwritingtotext.aitricker.core.image.CameraCapture
 import com.handwritingtotext.aitricker.core.share.Sharing
+import com.handwritingtotext.aitricker.core.translate.TranslationLanguages
 import com.handwritingtotext.aitricker.data.db.FolderSummary
 import com.handwritingtotext.aitricker.data.db.ScanEntity
 import com.handwritingtotext.aitricker.data.repository.BatchRepository
@@ -57,6 +62,7 @@ fun HomeScreen(
     onCapture: (Uri) -> Unit,
     onDraftChange: (String) -> Unit,
     onSaveDraft: () -> Unit,
+    onTranslate: (String) -> Unit,
     onExportScan: (Long) -> Unit,
     onExportFolder: (Long) -> Unit,
     onDeleteScan: (Long) -> Unit,
@@ -189,8 +195,9 @@ fun HomeScreen(
                         onDraftChange = onDraftChange,
                         onSaveDraft = onSaveDraft,
                         onExportScan = onExportScan,
-                        onCopy = { clipboard.setText(AnnotatedString(state.draft)) },
-                        onShare = { Sharing.text(context, state.draft) },
+                        onTranslate = onTranslate,
+                        onCopyText = { text -> clipboard.setText(AnnotatedString(text)) },
+                        onShareText = { text -> Sharing.text(context, text) },
                     )
                 }
             }
@@ -366,9 +373,13 @@ private fun DraftCard(
     onDraftChange: (String) -> Unit,
     onSaveDraft: () -> Unit,
     onExportScan: (Long) -> Unit,
-    onCopy: () -> Unit,
-    onShare: () -> Unit,
+    onTranslate: (String) -> Unit,
+    onCopyText: (String) -> Unit,
+    onShareText: (String) -> Unit,
 ) {
+    var pickerOpen by remember { mutableStateOf(false) }
+    val target = state.translateTarget ?: TranslationLanguages.defaultTargetFor(state.draftLanguage)
+
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -390,10 +401,10 @@ private fun DraftCard(
                 TextButton(onClick = onSaveDraft, enabled = !state.isBusy) {
                     Text(stringResource(R.string.action_save))
                 }
-                TextButton(onClick = onCopy) {
+                TextButton(onClick = { onCopyText(state.draft) }) {
                     Text(stringResource(R.string.action_copy))
                 }
-                TextButton(onClick = onShare) {
+                TextButton(onClick = { onShareText(state.draft) }) {
                     Text(stringResource(R.string.action_share))
                 }
                 TextButton(
@@ -401,6 +412,69 @@ private fun DraftCard(
                     enabled = !state.isBusy && state.draftScanId != null,
                 ) {
                     Text(stringResource(R.string.action_export_pdf))
+                }
+            }
+
+            HorizontalDivider()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.label_translate_to),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Box {
+                    OutlinedButton(
+                        onClick = { pickerOpen = true },
+                        enabled = !state.isTranslating && !state.isBusy,
+                    ) {
+                        Text(TranslationLanguages.labelOf(target))
+                    }
+                    DropdownMenu(
+                        expanded = pickerOpen,
+                        onDismissRequest = { pickerOpen = false },
+                    ) {
+                        TranslationLanguages.SUPPORTED.forEach { language ->
+                            DropdownMenuItem(
+                                text = { Text(language.label) },
+                                onClick = {
+                                    pickerOpen = false
+                                    onTranslate(language.code)
+                                },
+                            )
+                        }
+                    }
+                }
+                if (state.isTranslating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.note_translation_download),
+                style = MaterialTheme.typography.bodySmall,
+            )
+
+            state.translatedText?.let { translated ->
+                HorizontalDivider()
+                Text(
+                    text = stringResource(R.string.label_translation) + " - " +
+                        TranslationLanguages.labelOf(state.translateTarget.orEmpty()),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(text = translated, style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { onCopyText(translated) }) {
+                        Text(stringResource(R.string.action_copy))
+                    }
+                    TextButton(onClick = { onShareText(translated) }) {
+                        Text(stringResource(R.string.action_share))
+                    }
                 }
             }
         }

@@ -76,6 +76,39 @@ The shipped OCR is ML Kit text recognition plus Gemini calls straight from the a
 
 ## Change log
 
+### 2026-11-30 — on-device translation (ML Kit)
+
+`com.google.mlkit:translate:17.0.3` added (minSdk 23, module is 24). Structure chosen so the
+logic is testable on the JVM and only the native part is device-only:
+
+- `core/translate/TranslationLanguage.kt` — `TranslationLanguages.SUPPORTED`, 25 BCP-47
+  codes with labels (the 20 the Play listing names plus id/th/vi/pl/uk);
+  `defaultTargetFor` suggests `hi` and never the source; `sourceFor` normalises a stored
+  scan language (`en-US` → `en`, unknown → `en`). No ML Kit types, so plain JUnit covers it.
+- `core/translate/TranslationEngine.kt` — the seam (`prepare`, `translate`, `release`).
+- `core/translate/MlKitTranslationEngine.kt` — `Translation.getClient` per language pair,
+  `Tasks.await(downloadModelIfNeeded())` once, then `translate`; the client is closed when
+  the pair changes or `release()` runs; download failure becomes
+  `IOException("The language pack could not be downloaded.")`.
+- `data/repository/TranslateRepository.kt` — validates text/target, falls back to English
+  as source, returns `unchanged` when source == target, wraps engine failures in
+  `TranslationException`.
+- UI: language picker (dropdown) in the recognised-text card, progress spinner while
+  translating, translated text with copy/share, note that the first use of a language needs
+  one download. `HomeViewModel.translateTo` keeps translation errors separate from the
+  generic message, and `onCleared()` releases the ML Kit client.
+
+Verified: `:app:compileDebugKotlin` and the full unit suite pass, including new
+`TranslationLanguagesTest` (catalog size/uniqueness/listing languages/fallbacks) and
+`TranslateRepositoryTest` (prepare-then-translate, unsupported target, blank text,
+same-language short-circuit, trimmed input, download failure, generic error, release).
+
+Not verified without a device/emulator: that ML Kit actually downloads a model, that a
+second translation works with the network off, real translation quality, and the picker's
+rendering. `TranslateLanguage` accepts the bare BCP-47 codes used here (the docs pass
+`TranslateLanguage.ENGLISH` etc., which are those same strings), so no `fromLanguageTag`
+conversion is needed.
+
 ### 2026-11-30 — competitor listing checked, its features built into `android/`
 
 Checked the Play listing the owner pointed at — **Handwriting to Text: AI OCR** by AiTricker,

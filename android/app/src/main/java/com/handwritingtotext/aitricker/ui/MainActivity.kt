@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
                                 folders = container.folderRepository,
                                 batches = container.batchRepository,
                                 backups = container.backupRepository,
+                                translator = container.translateRepository,
                             )
                         }
                     },
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
                     onCapture = homeViewModel::recognize,
                     onDraftChange = homeViewModel::editDraft,
                     onSaveDraft = homeViewModel::saveDraft,
+                    onTranslate = homeViewModel::translateTo,
                     onExportScan = homeViewModel::exportScanPdf,
                     onExportFolder = homeViewModel::exportFolderPdf,
                     onDeleteScan = homeViewModel::deleteScan,

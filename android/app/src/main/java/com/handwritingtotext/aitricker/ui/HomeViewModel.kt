@@ -12,6 +12,8 @@ import com.handwritingtotext.aitricker.data.repository.BatchRepository
 import com.handwritingtotext.aitricker.data.repository.FolderRepository
 import com.handwritingtotext.aitricker.data.repository.OcrException
 import com.handwritingtotext.aitricker.data.repository.ScanRepository
+import com.handwritingtotext.aitricker.data.repository.TranslateRepository
+import com.handwritingtotext.aitricker.data.repository.TranslationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,6 +31,11 @@ data class HomeUiState(
     /** Text shown in the editor; also the text "Copy" and "Share" act on. */
     val draft: String = "",
     val draftScanId: Long? = null,
+    /** Language the OCR service reported for the draft; the translation source. */
+    val draftLanguage: String = "en",
+    val translateTarget: String? = null,
+    val translatedText: String? = null,
+    val isTranslating: Boolean = false,
     /** Set once a PDF or backup is ready; the screen shares it and clears it again. */
     val exported: File? = null,
     val message: String? = null,
@@ -40,6 +47,7 @@ class HomeViewModel(
     private val folders: FolderRepository,
     private val batches: BatchRepository,
     private val backups: BackupRepository,
+    private val translator: TranslateRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeUiState())
@@ -73,7 +81,15 @@ class HomeViewModel(
 
     fun recognize(uri: Uri) = busy("Reading the page") {
         val scan = scans.recognize(uri)
-        _state.update { it.copy(draft = scan.extractedText, draftScanId = scan.id) }
+        _state.update {
+            it.copy(
+                draft = scan.extractedText,
+                draftScanId = scan.id,
+                draftLanguage = scan.language,
+                translateTarget = null,
+                translatedText = null,
+            )
+        }
     }
 
     fun scanBatch(pages: List<Uri>) = busy("Reading ${pages.size} pages") {
@@ -85,7 +101,41 @@ class HomeViewModel(
         _state.update { it.copy(message = note) }
     }
 
-    fun editDraft(text: String) = _state.update { it.copy(draft = text) }
+    fun editDraft(text: String) = _state.update { it.copy(draft = text, translatedText = null) }
+
+    /**
+     * Translates the text in the editor. The first run for a language pair downloads its
+     * model (needs internet); after that the same pair translates offline.
+     */
+    fun translateTo(targetCode: String) {
+        val text = _state.value.draft
+        viewModelScope.launch {
+            _state.update {
+                it.copy(isTranslating = true, translateTarget = targetCode, translatedText = null)
+            }
+            runCatching { translator.translate(text, _state.value.draftLanguage, targetCode) }
+                .onSuccess { translation ->
+                    _state.update {
+                        if (translation.unchanged) {
+                            it.copy(
+                                isTranslating = false,
+                                message = "The text is already in that language.",
+                            )
+                        } else {
+                            it.copy(isTranslating = false, translatedText = translation.text)
+                        }
+                    }
+                }
+                .onFailure { error ->
+                    _state.update { it.copy(isTranslating = false, error = error.friendlyMessage()) }
+                }
+        }
+    }
+
+    override fun onCleared() {
+        translator.release()
+        super.onCleared()
+    }
 
     fun saveDraft() = busy("Saving the edit") {
         val id = _state.value.draftScanId
@@ -174,5 +224,9 @@ class HomeViewModel(
     private fun context() = scans.appContext
 
     private fun Throwable.friendlyMessage(): String =
-        message?.takeIf { it.isNotBlank() } ?: "Something went wrong. Check your connection."
+        if (this is TranslationException) {
+            message?.takeIf { it.isNotBlank() } ?: "That text could not be translated."
+        } else {
+            message?.takeIf { it.isNotBlank() } ?: "Something went wrong. Check your connection."
+        }
 }
