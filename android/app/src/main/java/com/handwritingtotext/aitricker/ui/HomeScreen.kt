@@ -502,6 +502,12 @@ private fun FolderRow(
                 text = "${folder.pageCount} page(s) - ${folder.wordCount} words",
                 style = MaterialTheme.typography.bodySmall,
             )
+            languageSummary(folder.languageCodes)?.let { languages ->
+                Text(
+                    text = languages,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = onExport, enabled = enabled) {
                     Text(stringResource(R.string.action_export_pdf))
@@ -520,7 +526,11 @@ private fun ScanRow(scan: ScanEntity, enabled: Boolean, onExport: () -> Unit, on
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(text = scan.title, style = MaterialTheme.typography.titleSmall)
             Text(
-                text = "${scan.wordCount} words - ${formatDate(scan.createdAt)}",
+                text = listOfNotNull(
+                    "${scan.wordCount} words",
+                    scan.detectedLanguage?.let(TranslationLanguages::labelOf),
+                    formatDate(scan.createdAt),
+                ).joinToString(" - "),
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
@@ -585,3 +595,13 @@ private fun NoticeRow(message: String, color: androidx.compose.ui.graphics.Color
 
 private fun formatDate(epochMillis: Long): String =
     SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(Date(epochMillis))
+
+/** "hi,en" (from the folder projection) as "Hindi, English"; null when nothing is known. */
+private fun languageSummary(codes: String?): String? = codes
+    ?.split(",")
+    ?.map { it.trim() }
+    ?.filter { it.isNotEmpty() }
+    ?.map(TranslationLanguages::labelOf)
+    ?.distinct()
+    ?.joinToString(", ")
+    ?.takeIf { it.isNotEmpty() }

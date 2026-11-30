@@ -31,7 +31,10 @@ interface FolderDao {
                COALESCE(SUM(s.wordCount), 0) AS wordCount,
                (SELECT s2.imageUri FROM scans s2
                  WHERE s2.folderId = f.id AND s2.isDeleted = 0
-                 ORDER BY s2.pageOrder ASC, s2.createdAt ASC LIMIT 1) AS previewImageUri
+                 ORDER BY s2.pageOrder ASC, s2.createdAt ASC LIMIT 1) AS previewImageUri,
+               (SELECT GROUP_CONCAT(DISTINCT COALESCE(s3.detectedLanguage, s3.language))
+                  FROM scans s3
+                 WHERE s3.folderId = f.id AND s3.isDeleted = 0) AS languageCodes
         FROM folders f
         LEFT JOIN scans s ON s.folderId = f.id AND s.isDeleted = 0
         WHERE f.isDeleted = 0

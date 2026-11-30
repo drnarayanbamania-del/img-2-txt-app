@@ -7,4 +7,6 @@ data class FolderSummary(
     val pageCount: Int,
     val wordCount: Int,
     val previewImageUri: String?,
+    /** Comma-separated distinct language codes of the pages, detected language first. */
+    val languageCodes: String? = null,
 )

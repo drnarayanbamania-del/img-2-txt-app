@@ -54,6 +54,7 @@ class BackupRepositoryTest {
                 title = "Page one",
                 extractedText = "hello world",
                 language = "en",
+                detectedLanguage = "hi",
                 wordCount = 2,
                 charCount = 11,
                 imageUri = "content://page-1",
@@ -79,6 +80,7 @@ class BackupRepositoryTest {
         val scan = scanDao.observeActive().first().single()
         assertEquals("Lecture notes", folder.name)
         assertEquals("hello world", scan.extractedText)
+        assertEquals("hi", scan.detectedLanguage)
         assertEquals(folder.id, scan.folderId)
         assertEquals(2, scan.wordCount)
         assertEquals(11, scan.charCount)

@@ -22,11 +22,21 @@ class AppContainer(context: Context) {
     private val api = ApiClient.create()
     private val deviceIds = DeviceIdStore(context)
 
+    /**
+     * On-device translation plus language identification. The translation client is created
+     * on first use; the identification model is bundled and ready immediately.
+     */
+    val translateRepository = TranslateRepository(
+        engine = MlKitTranslationEngine(),
+        identifier = MlKitLanguageIdentifier(),
+    )
+
     val scanRepository = ScanRepository(
         context = context.applicationContext,
         scanDao = database.scanDao(),
         api = api,
         deviceIds = deviceIds,
+        detector = translateRepository,
     )
 
     val folderRepository = FolderRepository(database.folderDao())
@@ -38,6 +48,7 @@ class AppContainer(context: Context) {
         api = api,
         deviceIds = deviceIds,
         folderRepository = folderRepository,
+        detector = translateRepository,
     )
 
     val backupRepository = BackupRepository(
@@ -46,12 +57,4 @@ class AppContainer(context: Context) {
         folderDao = database.folderDao(),
     )
 
-    /**
-     * On-device translation plus language identification. The translation client is created
-     * on first use; the identification model is bundled and ready immediately.
-     */
-    val translateRepository = TranslateRepository(
-        engine = MlKitTranslationEngine(),
-        identifier = MlKitLanguageIdentifier(),
-    )
 }

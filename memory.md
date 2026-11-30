@@ -141,6 +141,36 @@ source, both clients released).
 Not verified without a device: that ML Kit actually identifies a real Hindi/English page,
 what confidence real handwriting produces, and the UI line's rendering.
 
+### 2026-11-30 — detection stored per scan (schema 5→6)
+
+Language identification now runs inside the save paths, not only for the editor's draft:
+
+- `ScanEntity.detectedLanguage` (nullable) → `AppDatabase` **version 6**, new
+  `MIGRATION_5_6` = `ALTER TABLE scans ADD COLUMN detectedLanguage TEXT`, registered in
+  `build()`. The database is now one version ahead of the released 0.1.0 build, which is fine
+  because both share the same package and cannot be installed side by side; the released
+  build's 1→5 migrations are untouched.
+- `core/translate/LanguageDetector` (`fun interface`, one `detect(text)` method) is what the
+  repositories take, so they stay independent of ML Kit and are testable with a lambda.
+  `TranslateRepository` implements it (`detect` is now an override).
+- `ScanRepository.recognize` detects once and stores it; `updateText` detects again so an
+  edit that changes the language is reflected; `BatchRepository` detects **per page** and
+  stores it on that page's scan, so a mixed English/Hindi batch keeps both.
+- `FolderSummary.languageCodes` — `GROUP_CONCAT(DISTINCT COALESCE(s3.detectedLanguage,
+  s3.language))` over the folder's live pages — shown by the folder row as
+  "Hindi, English"; scan rows show the page's own language next to the word count.
+  `BackupRepository` exports/imports the new field.
+- `HomeViewModel` now reads the stored value from the saved entity instead of running its
+  own detection, so the editor and the list can never disagree.
+
+Verified: full unit suite green — 67 tests (new: per-page batch detection, mixed languages,
+undetected page still saved, scan stores detection, undetected stored as null, edit
+re-detects, backup round trip keeps it, folder summary aggregates distinct languages and
+falls back to `language`, and `MigrationTest` which builds a real version-5 database and
+runs `MIGRATION_5_6` against it, asserting the column appears, old rows survive with a null
+value and the column accepts a write). Not verified without a device: ML Kit's real
+accuracy/confidence on handwritten pages and how the new language line renders.
+
 ### 2026-11-30 — competitor listing checked, its features built into `android/`
 
 Checked the Play listing the owner pointed at — **Handwriting to Text: AI OCR** by AiTricker,

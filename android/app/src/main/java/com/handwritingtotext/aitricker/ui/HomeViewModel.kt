@@ -89,27 +89,11 @@ class HomeViewModel(
                 draft = scan.extractedText,
                 draftScanId = scan.id,
                 draftLanguage = scan.language,
-                detectedLanguage = null,
-                translateTarget = null,
+                // Detection ran in the repository, so the stored value is what the editor shows.
+                detectedLanguage = scan.detectedLanguage,
+                translateTarget = scan.detectedLanguage?.let(TranslationLanguages::defaultTargetFor),
                 translatedText = null,
             )
-        }
-        detectLanguage(scan.extractedText)
-    }
-
-    /**
-     * Identifies the text's own language and moves the picker's default accordingly, so the
-     * suggestion does not depend on whatever language the OCR service reported.
-     */
-    private fun detectLanguage(text: String) {
-        viewModelScope.launch {
-            val detected = translator.detect(text)
-            _state.update {
-                it.copy(
-                    detectedLanguage = detected,
-                    translateTarget = detected?.let(TranslationLanguages::defaultTargetFor),
-                )
-            }
         }
     }
 
@@ -167,9 +151,18 @@ class HomeViewModel(
         }
         val updated = scans.updateText(id, _state.value.draft)
             ?: throw OcrException("That scan was deleted.")
-        _state.update { it.copy(draft = updated.extractedText, message = "Saved.") }
-        // An edit can change the language (a pasted Hindi line, say), so identify again.
-        detectLanguage(updated.extractedText)
+        // An edit can change the language (a pasted Hindi line, say), so the repository
+        // identifies it again while saving and the state follows the stored value.
+        _state.update {
+            it.copy(
+                draft = updated.extractedText,
+                detectedLanguage = updated.detectedLanguage,
+                translateTarget = updated.detectedLanguage
+                    ?.let(TranslationLanguages::defaultTargetFor)
+                    ?: it.translateTarget,
+                message = "Saved.",
+            )
+        }
     }
 
     fun exportScanPdf(id: Long) = busy("Building the PDF") {

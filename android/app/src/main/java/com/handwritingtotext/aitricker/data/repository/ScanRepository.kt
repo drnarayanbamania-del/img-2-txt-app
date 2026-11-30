@@ -11,6 +11,7 @@ import com.handwritingtotext.aitricker.core.network.model.OcrStatusResponse
 import com.handwritingtotext.aitricker.core.network.model.PdfExportRequest
 import com.handwritingtotext.aitricker.core.network.model.PdfExportResponse
 import com.handwritingtotext.aitricker.core.text.TextMetrics
+import com.handwritingtotext.aitricker.core.translate.LanguageDetector
 import com.handwritingtotext.aitricker.data.db.ScanDao
 import com.handwritingtotext.aitricker.data.db.ScanEntity
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,8 @@ class ScanRepository(
     private val scanDao: ScanDao,
     private val api: OcrApiService,
     private val deviceIds: DeviceIdStore,
+    /** Identifies the language of the recognised text so it is stored with the scan. */
+    private val detector: LanguageDetector,
     /** Seam for tests: production always goes through [ImageEncoder]. */
     private val encodeImage: suspend (Uri) -> String = { uri -> ImageEncoder.toBase64Jpeg(context, uri) },
 ) {
@@ -70,6 +73,7 @@ class ScanRepository(
             title = TextMetrics.titleOf(text),
             extractedText = text,
             language = language,
+            detectedLanguage = detector.detect(text),
             wordCount = TextMetrics.wordCount(text),
             charCount = TextMetrics.charCount(text),
             imageUri = uri.toString(),
@@ -88,16 +92,19 @@ class ScanRepository(
         if (trimmed.isEmpty()) throw OcrException("The text cannot be empty.")
         val existing = scanDao.findById(id) ?: return@withContext null
         val title = TextMetrics.titleOf(trimmed)
+        val detected = detector.detect(trimmed)
         scanDao.updateText(
             id = id,
             title = title,
             text = trimmed,
             wordCount = TextMetrics.wordCount(trimmed),
             charCount = TextMetrics.charCount(trimmed),
+            detectedLanguage = detected,
         )
         existing.copy(
             title = title,
             extractedText = trimmed,
+            detectedLanguage = detected,
             wordCount = TextMetrics.wordCount(trimmed),
             charCount = TextMetrics.charCount(trimmed),
         )

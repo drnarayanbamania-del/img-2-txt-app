@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.handwritingtotext.aitricker.core.device.DeviceIdStore
+import com.handwritingtotext.aitricker.core.translate.LanguageDetector
 import com.handwritingtotext.aitricker.core.network.OcrApiService
 import com.handwritingtotext.aitricker.core.network.model.BatchScanRequest
 import com.handwritingtotext.aitricker.core.network.model.BatchScanResponse
@@ -40,6 +41,7 @@ class ScanRepositoryTest {
     private lateinit var database: AppDatabase
     private lateinit var scanDao: ScanDao
     private lateinit var api: FakeOcrApiService
+    private val detector = RecordingDetector()
     private lateinit var repository: ScanRepository
 
     private val page: Uri = Uri.parse("content://test/page-1")
@@ -52,7 +54,7 @@ class ScanRepositoryTest {
             .build()
         scanDao = database.scanDao()
         api = FakeOcrApiService()
-        repository = ScanRepository(context, scanDao, api, DeviceIdStore(context)) {
+        repository = ScanRepository(context, scanDao, api, DeviceIdStore(context), detector) {
             "ZmFrZS1pbWFnZQ=="
         }
     }
@@ -171,6 +173,42 @@ class ScanRepositoryTest {
         assertEquals("recent", scanDao.findById(recentId)?.extractedText)
     }
 
+    @Test
+    fun storesTheDetectedLanguageWithTheScan() = runTest {
+        detector.language = "hi"
+        api.response = OcrResponse(success = true, text = "\u0928\u092e\u0938\u094d\u0924\u0947")
+
+        val saved = repository.recognize(page)
+
+        assertEquals("hi", saved.detectedLanguage)
+        assertEquals("hi", scanDao.observeActive().first().single().detectedLanguage)
+        assertEquals(listOf("\u0928\u092e\u0938\u094d\u0924\u0947"), detector.seen)
+    }
+
+    @Test
+    fun anUndetectedLanguageIsStoredAsNull() = runTest {
+        detector.language = null
+        api.response = OcrResponse(success = true, text = "hello")
+
+        val saved = repository.recognize(page)
+
+        assertNull(saved.detectedLanguage)
+        assertNull(scanDao.observeActive().first().single().detectedLanguage)
+    }
+
+    @Test
+    fun editingTheTextDetectsTheLanguageAgain() = runTest {
+        detector.language = "en"
+        api.response = OcrResponse(success = true, text = "hello")
+        val saved = repository.recognize(page)
+        detector.language = "hi"
+
+        val updated = repository.updateText(saved.id, "\u0928\u092e\u0938\u094d\u0924\u0947 \u0926\u094b\u0938\u094d\u0924")
+
+        assertEquals("hi", updated?.detectedLanguage)
+        assertEquals("hi", scanDao.observeActive().first().single().detectedLanguage)
+    }
+
     private suspend fun insertScan(text: String): Long = scanDao.upsert(
         ScanEntity(
             title = text,
@@ -207,4 +245,14 @@ private class FakeOcrApiService(var response: OcrResponse = OcrResponse()) : Ocr
 
     override suspend fun verifyPurchase(request: VerifyPurchaseRequest): VerifyPurchaseResponse =
         error("verifyPurchase is not used by ScanRepository.recognize")
+}
+
+private class RecordingDetector(var language: String? = "en") : LanguageDetector {
+
+    val seen = mutableListOf<String>()
+
+    override suspend fun detect(text: String): String? {
+        seen.add(text)
+        return language
+    }
 }

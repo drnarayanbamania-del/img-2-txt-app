@@ -41,12 +41,20 @@ interface ScanDao {
     @Update
     suspend fun update(scan: ScanEntity)
 
-    /** Editing the recognised text keeps the stored counts in step with it. */
+    /** Editing the recognised text keeps the stored counts and detected language in step. */
     @Query(
         "UPDATE scans SET extractedText = :text, title = :title, " +
-            "wordCount = :wordCount, charCount = :charCount WHERE id = :id",
+            "wordCount = :wordCount, charCount = :charCount, " +
+            "detectedLanguage = :detectedLanguage WHERE id = :id",
     )
-    suspend fun updateText(id: Long, title: String, text: String, wordCount: Int, charCount: Int)
+    suspend fun updateText(
+        id: Long,
+        title: String,
+        text: String,
+        wordCount: Int,
+        charCount: Int,
+        detectedLanguage: String?,
+    )
 
     @Query("SELECT COUNT(*) FROM scans WHERE createdAt = :createdAt AND title = :title")
     suspend fun countByCreatedAtAndTitle(createdAt: Long, title: String): Int

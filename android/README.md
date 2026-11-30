@@ -11,8 +11,9 @@ Implemented, matching the released app's data model:
 
 - the six JSON endpoints (`ocrScan`, `ocrStatus`, `batchScan`, `flipBookCreate`,
   `pdfExport`, `verifyPurchase`) with their request/response models and field names;
-- the Room database `handwriting_scans.db` at schema version 5 with the four migrations
-  and both tables (`scans`, `folders`), including soft delete and restore;
+- the Room database `handwriting_scans.db` at schema version 6 — the released build's
+  migrations 1→5 plus 5→6 which adds `scans.detectedLanguage` — with both tables (`scans`,
+  `folders`), soft delete and restore;
 - OCR of a picked image: downscale, base64 JPEG, `ocrScan`, save the scan with word
   and character counts;
 - camera capture (`ACTION_IMAGE_CAPTURE` through a FileProvider) and a multi-page
@@ -25,10 +26,12 @@ Implemented, matching the released app's data model:
 - on-device translation via ML Kit (`com.google.mlkit:translate`): 25 languages in a
   picker, the language pair's model downloads once (about 30 MB, needs internet that once)
   and translates offline afterwards, with copy/share of the result;
-- language identification via ML Kit (`com.google.mlkit:language-id`, bundled, ~900 KB): the
-  recognised text's language is detected on device, shown as "Detected language", used as
-  the translation source and used to preselect the picker (Hindi when the text is not
-  Hindi); detection failure simply falls back to the OCR service's language;
+- language identification via ML Kit (`com.google.mlkit:language-id`, bundled, ~900 KB):
+  every saved page — single scans and each batch page — stores the language detected from
+  its own text in `scans.detectedLanguage`, which scans and folder summaries show; the
+  editor shows it as "Detected language", uses it as the translation source and preselects
+  the picker (Hindi when the text is not Hindi); detection failure falls back to the OCR
+  service's language and never blocks a save;
 - trash with restore, deleted scans and folders purged after 30 days;
 - JSON backup and restore of every scan and folder;
 - Compose home screen: tier/usage card, folders, scans, trash, backup buttons;

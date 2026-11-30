@@ -23,6 +23,8 @@ data class ScanEntity(
     val title: String,
     val extractedText: String,
     val language: String,
+    /** What ML Kit identified from the text itself; null when it could not decide. */
+    val detectedLanguage: String? = null,
     val wordCount: Int,
     val charCount: Int,
     val imageUri: String,

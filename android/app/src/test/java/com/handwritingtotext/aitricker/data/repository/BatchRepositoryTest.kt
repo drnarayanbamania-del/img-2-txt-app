@@ -19,6 +19,7 @@ import com.handwritingtotext.aitricker.core.network.model.PdfExportRequest
 import com.handwritingtotext.aitricker.core.network.model.PdfExportResponse
 import com.handwritingtotext.aitricker.core.network.model.VerifyPurchaseRequest
 import com.handwritingtotext.aitricker.core.network.model.VerifyPurchaseResponse
+import com.handwritingtotext.aitricker.core.translate.LanguageDetector
 import com.handwritingtotext.aitricker.data.db.AppDatabase
 import com.handwritingtotext.aitricker.data.db.FolderDao
 import com.handwritingtotext.aitricker.data.db.ScanDao
@@ -44,6 +45,15 @@ class BatchRepositoryTest {
     private lateinit var api: FakeBatchApiService
     private lateinit var repository: BatchRepository
 
+    /** Hindi text is detected as Hindi, text starting with "Readable" as English, rest null. */
+    private val detector = LanguageDetector { text ->
+        when {
+            text.contains("\u0928\u092e\u0938\u094d\u0924\u0947") -> "hi"
+            text.startsWith("Readable") -> "en"
+            else -> null
+        }
+    }
+
     private val pages = listOf(
         Uri.parse("content://test/page-1"),
         Uri.parse("content://test/page-2"),
@@ -66,6 +76,7 @@ class BatchRepositoryTest {
             api = api,
             deviceIds = DeviceIdStore(context),
             folderRepository = FolderRepository(folderDao),
+            detector = detector,
         ) { "aW1n" }
     }
 
@@ -154,6 +165,30 @@ class BatchRepositoryTest {
         assertTrue(thrown is OcrException)
         assertEquals("A batch can hold at most 20 pages.", thrown?.message)
         assertEquals(null, api.lastRequest)
+    }
+
+    @Test
+    fun detectsEachPagesLanguageAndStoresItOnThatPage() = runTest {
+        api.response = responseWith("Readable page", "\u0928\u092e\u0938\u094d\u0924\u0947", "Readable again")
+
+        val result = repository.scanBatch(pages)
+
+        val saved = scanDao.listByFolder(result.folderId)
+        assertEquals(
+            listOf("Readable page", "\u0928\u092e\u0938\u094d\u0924\u0947", "Readable again"),
+            saved.map { it.extractedText },
+        )
+        assertEquals(listOf("en", "hi", "en"), saved.map { it.detectedLanguage })
+    }
+
+    @Test
+    fun aPageWhoseLanguageCannotBeDetectedIsStillSaved() = runTest {
+        api.response = responseWith("???", "Readable")
+
+        val result = repository.scanBatch(pages.take(2))
+
+        assertEquals(2, result.savedPages)
+        assertEquals(listOf(null, "en"), scanDao.listByFolder(result.folderId).map { it.detectedLanguage })
     }
 
     private fun responseWith(vararg texts: String?): BatchScanResponse = BatchScanResponse(

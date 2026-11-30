@@ -7,6 +7,7 @@ import com.handwritingtotext.aitricker.core.image.ImageEncoder
 import com.handwritingtotext.aitricker.core.network.OcrApiService
 import com.handwritingtotext.aitricker.core.network.model.BatchScanRequest
 import com.handwritingtotext.aitricker.core.text.TextMetrics
+import com.handwritingtotext.aitricker.core.translate.LanguageDetector
 import com.handwritingtotext.aitricker.data.db.FolderDao
 import com.handwritingtotext.aitricker.data.db.FolderEntity
 import com.handwritingtotext.aitricker.data.db.ScanDao
@@ -37,6 +38,8 @@ class BatchRepository(
     private val api: OcrApiService,
     private val deviceIds: DeviceIdStore,
     private val folderRepository: FolderRepository,
+    /** Identifies each page's language so every saved page carries its own detection. */
+    private val detector: LanguageDetector,
     /** Seam for tests: production always goes through [ImageEncoder]. */
     private val encodeImage: suspend (Uri) -> String = { uri -> ImageEncoder.toBase64Jpeg(context, uri) },
 ) {
@@ -107,6 +110,8 @@ class BatchRepository(
                     title = TextMetrics.titleOf(text),
                     extractedText = text,
                     language = language,
+                    // Per page: a batch can mix English and Hindi pages.
+                    detectedLanguage = detector.detect(text),
                     wordCount = TextMetrics.wordCount(text),
                     charCount = TextMetrics.charCount(text),
                     imageUri = uri.toString(),

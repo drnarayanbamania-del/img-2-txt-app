@@ -1,5 +1,6 @@
 package com.handwritingtotext.aitricker.data.repository
 
+import com.handwritingtotext.aitricker.core.translate.LanguageDetector
 import com.handwritingtotext.aitricker.core.translate.LanguageIdentifier
 import com.handwritingtotext.aitricker.core.translate.TranslationEngine
 import com.handwritingtotext.aitricker.core.translate.TranslationLanguages
@@ -23,13 +24,13 @@ data class Translation(
 class TranslateRepository(
     private val engine: TranslationEngine,
     private val identifier: LanguageIdentifier,
-) {
+) : LanguageDetector {
 
     /**
      * The supported language of [text] as ML Kit identifies it, or null when the language is
      * undetermined, unsupported or detection fails. Detection never breaks a scan.
      */
-    suspend fun detect(text: String): String? {
+    override suspend fun detect(text: String): String? {
         val body = text.trim()
         if (body.isEmpty()) return null
         return withContext(Dispatchers.IO) {
