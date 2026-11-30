@@ -13,7 +13,8 @@
  *                      sizes and SHA-256 against the page; also fetch the deployed
  *                      page and qr-download.png and compare them with the repo
  *                      files; edits nothing
- *   --url URL          deployed page that --verify compares (default: production)
+ *   --preview          compare the preview deployment instead of production
+ *   --url URL          compare a specific deployment (default: production)
  *
  * The two inputs are the signed builds, in that order: the arm64-v8a-only APK
  * first, the universal (armeabi-v7a + arm64-v8a) APK second. Files are published
@@ -31,9 +32,10 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PRODUCTION_URL = 'https://bamania-s-writing-to-text-download-55a5w2.freebuff.site/';
+const PREVIEW_URL = 'https://bamania-s-writing-to-text-download-55a5w2-preview.freebuff.site/';
 
 const USAGE = `Usage: node scripts/update-release.mjs <arm64.apk> <universal.apk> --version vX.Y.Z [--build N] [--html public/index.html] [--dry-run]
-       node scripts/update-release.mjs --verify [--html public/index.html] [--url https://…]`;
+       node scripts/update-release.mjs --verify [--preview] [--html public/index.html] [--url https://…]`;
 
 function fail(message) {
   console.error(`error: ${message}`);
@@ -47,14 +49,17 @@ function warn(message) {
 // ---- arguments ------------------------------------------------------------
 
 const files = [];
-const opts = { version: null, build: null, html: 'public/index.html', url: PRODUCTION_URL, dryRun: false, verify: false };
+const opts = { version: null, build: null, html: 'public/index.html', url: PRODUCTION_URL, urlGiven: false, preview: false, dryRun: false, verify: false };
 
 for (let i = 0; i < process.argv.length - 2; i++) {
   const arg = process.argv[i + 2];
   if (arg === '--version' || arg === '-v') opts.version = process.argv[i++ + 3] ?? null;
   else if (arg === '--build') opts.build = process.argv[i++ + 3] ?? null;
   else if (arg === '--html') opts.html = process.argv[i++ + 3] ?? null;
-  else if (arg === '--url') opts.url = process.argv[i++ + 3] ?? null;
+  else if (arg === '--url') {
+    opts.url = process.argv[i++ + 3] ?? null;
+    opts.urlGiven = true;
+  } else if (arg === '--preview') opts.preview = true;
   else if (arg === '--dry-run') opts.dryRun = true;
   else if (arg === '--verify') opts.verify = true;
   else if (arg === '--help' || arg === '-h') {
@@ -63,6 +68,9 @@ for (let i = 0; i < process.argv.length - 2; i++) {
   } else if (arg.startsWith('-')) fail(`unknown option ${arg}`);
   else files.push(arg);
 }
+
+if (opts.preview && opts.urlGiven) fail('use either --preview or --url, not both');
+if (opts.preview) opts.url = PREVIEW_URL;
 
 if (opts.verify) {
   if (files.length) fail(`--verify takes no APK paths\n${USAGE}`);
@@ -264,7 +272,9 @@ async function verifyPage() {
 
   let problems = 0;
 
+  const target = opts.preview ? 'preview' : opts.urlGiven ? 'custom deployment' : 'production';
   console.log(`\n${opts.html} shows ${badge}`);
+  console.log(`comparing with ${target}: ${opts.url}`);
 
   const tags = [...new Set(entries.map((entry) => entry.tag))];
   if (tags.length === 1 && tags[0] === `v${pageVersion}`) {
