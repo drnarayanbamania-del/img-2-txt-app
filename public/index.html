@@ -69,18 +69,22 @@
 
     <div class="opt">
       <div class="name">arm64 <span class="tag">most phones</span></div>
-      <div class="meta">17,168,835 bytes (16.4 MB) · Android 7.0+ · 64-bit phones
+      <div class="meta">
+        <span class="hash" style="margin-top:0">handwriting-ocr-0.1.0-mlkit-arm64-v8a.apk</span>
+        17,168,835 bytes (16.4 MB) · Android 7.0+ · 64-bit phones
         <span class="hash">sha256 da33ca6f95f4b12c87e87726e772dd096aea9bf83c3c6d119d76f64abcd7e73a</span>
       </div>
-      <a class="dl" href="https://files.catbox.moe/cg0evt.apk" rel="noopener">Download arm64 APK</a>
+      <a class="dl" href="https://github.com/drnarayanbamania-del/img-2-txt-app/releases/download/v0.1.0/handwriting-ocr-0.1.0-mlkit-arm64-v8a.apk" rel="noopener">Download arm64 APK</a>
     </div>
 
     <div class="opt">
       <div class="name">universal <span class="tag">32-bit / ARMv7</span></div>
-      <div class="meta">27,032,446 bytes (25.8 MB) · Android 7.0+ · ARM ABIs (armeabi-v7a + arm64-v8a); x86 emulators ke liye nahi
+      <div class="meta">
+        <span class="hash" style="margin-top:0">handwriting-ocr-0.1.0-mlkit-universal.apk</span>
+        27,032,446 bytes (25.8 MB) · Android 7.0+ · ARM ABIs (armeabi-v7a + arm64-v8a); x86 emulators ke liye nahi
         <span class="hash">sha256 925a4ef169273d57e224655b21f83baf5e05ef6e953b91c38c8654b2f59955f7</span>
       </div>
-      <a class="dl ghost" href="https://files.catbox.moe/g99u37.apk" rel="noopener">Download universal APK</a>
+      <a class="dl ghost" href="https://github.com/drnarayanbamania-del/img-2-txt-app/releases/download/v0.1.0/handwriting-ocr-0.1.0-mlkit-universal.apk" rel="noopener">Download universal APK</a>
     </div>
   </div>
 
@@ -116,8 +120,8 @@
   <div class="card">
     <h2>ADB se install (PC)</h2>
     <div class="cmds">
-      <code class="cmd">adb install -r cg0evt.apk</code>
-      <p class="note">Catbox se download hone par file ka naam <code>cg0evt.apk</code> hi rehta hai (arm64 build; universal build <code>g99u37.apk</code>).</p>
+      <code class="cmd">adb install -r handwriting-ocr-0.1.0-mlkit-arm64-v8a.apk</code>
+      <p class="note">Download hone par file ka naam yahi rehta hai. Universal build liya ho to command me <code>handwriting-ocr-0.1.0-mlkit-universal.apk</code> likhein.</p>
       <code class="cmd">adb shell am start -W -n com.handwritingocr/.MainActivity</code>
       <p class="note">&rarr; <code>Status: ok</code> aana chahiye</p>
       <code class="cmd">adb logcat -d | grep "FATAL EXCEPTION"</code>
@@ -128,10 +132,12 @@
   <div class="card">
     <h2>Verify &amp; signing</h2>
     <p class="note" style="margin-top:0">
-      APK files is page par host nahi hain (Sites ki size limit) — download links external file host (catbox) par hain,
-      jo <strong>public aur permanent</strong> hain. Download ke baad PC par hash mila kar verify karein:
+      APK files is page par host nahi hain (Sites ki size limit) — dono builds repo ke
+      <a href="https://github.com/drnarayanbamania-del/img-2-txt-app/releases/tag/v0.1.0" rel="noopener">GitHub Release v0.1.0</a>
+      par hain, jo <strong>public aur permanent</strong> hai. Download ke baad PC par hash mila kar verify karein:
     </p>
-    <code class="cmd">sha256sum cg0evt.apk</code>
+    <code class="cmd">sha256sum handwriting-ocr-0.1.0-mlkit-arm64-v8a.apk</code>
+    <code class="cmd">sha256sum handwriting-ocr-0.1.0-mlkit-universal.apk</code>
     <p class="note">Signing certificate SHA-256 (release key, alias <code>handwriting</code>):</p>
     <code class="cmd">31223a2726135687bcd78b7dda5933a425dc495467223a67bb86ca2529a8acf7</code>
   </div>

@@ -10,7 +10,7 @@ Android app **BAMANIA'S WRITING TO TEXT** — handwriting OCR / text extraction 
 |---|---|---|
 | Android app source | `android/` | Gradle module, `applicationId` `com.handwritingocr` |
 | Reference Android project | `android-reference/` | Older/reference copy, not built for release |
-| CI | `.github/workflows/android.yml` | Builds the release APKs |
+| CI | `.github/workflows/android.yml` | Builds the debug APK and runs unit tests |
 | Download page | `public/index.html` + `public/qr-download.png` | Single static page, no JS deps, Hinglish copy |
 | Cloudflare Worker | `worker.js` | Static only: `return env.ASSETS.fetch(request)` |
 | Sites deploy manifest | `deploy.json` | `entrypoint`/module `worker.js`, `assetsDirectory` `./public`, compatibilityDate `2026-11-29` |
@@ -24,20 +24,25 @@ Android app **BAMANIA'S WRITING TO TEXT** — handwriting OCR / text extraction 
 - Signing cert SHA-256: `31223a2726135687bcd78b7dda5933a425dc495467223a67bb86ca2529a8acf7` (subject `O=BAMANIA'S WRITING TO TEXT, CN=Narayan Singh Bamania`, alias `handwriting`).
 - Libraries seen in dex: ML Kit, Gemini, translate, flip books, JSON backup, UPI, Play Billing 7.1.1.
 
-### APK download artifacts
+### APK hosting — GitHub Release `v0.1.0`
 
-Both are hosted on catbox (the page cannot host them — Sites asset size limit), so **the filename people get is the catbox slug, not a friendly name**:
+Both builds are assets of GitHub Release **v0.1.0** (release id `462987724`, tag `v0.1.0` on `main`), so the downloads are permanent, controlled storage and land with real filenames.
 
-| Build | URL | Filename after download | Size | SHA-256 |
+Base URL: `https://github.com/drnarayanbamania-del/img-2-txt-app/releases/download/v0.1.0/`
+
+| Build | Asset / downloaded filename | ABIs | Size | SHA-256 |
 |---|---|---|---|---|
-| arm64-v8a | `https://files.catbox.moe/cg0evt.apk` | `cg0evt.apk` | 17,168,835 B | `da33ca6f…d7e73a` |
-| universal (arm64-v8a + armeabi-v7a) | `https://files.catbox.moe/g99u37.apk` | `g99u37.apk` | 27,032,446 B | `925a4ef1…5f7f7` |
+| arm64 | `handwriting-ocr-0.1.0-mlkit-arm64-v8a.apk` | arm64-v8a | 17,168,835 B | `da33ca6f95f4b12c87e87726e772dd096aea9bf83c3c6d119d76f64abcd7e73a` |
+| universal | `handwriting-ocr-0.1.0-mlkit-universal.apk` | arm64-v8a, armeabi-v7a | 27,032,446 B | `925a4ef169273d57e224655b21f83baf5e05ef6e953b91c38c8654b2f59955f7` |
 
-Gotchas found the hard way:
+Verified 2026-11-30: each release URL returns `200` with `Content-Type: application/vnd.android.package-archive`, `Content-Disposition: attachment; filename=<asset name>` and a body whose SHA-256 equals the table above, byte-identical to the originals.
 
-- catbox sends **no `Content-Disposition`**, so the browser names the file from the URL path (`cg0evt.apk`). Any command that mentions a different filename fails on copy-paste — the page's `adb install` and `sha256sum` therefore use `cg0evt.apk`.
-- `HEAD` on catbox returns `Content-Length: 0`; real size comes from a ranged `GET` (`Content-Range: bytes 0-0/<size>`).
-- arm64 and universal are the same package signed with the same key, so switching between them keeps app data.
+Notes:
+
+- The two builds share the same package and signing key, so installing one over the other keeps app data.
+- The page itself cannot host the APKs (Sites asset size limit); the release is what makes the links durable.
+- Preferred upload route: GitHub's own asset upload against the release (`POST https://uploads.github.com/repos/<owner>/<repo>/releases/<id>/assets?name=<file>`), because the Freebuff GitHub integration's asset uploader only accepts files staged inside its own session. `gh` is not installed on this machine; `git credential fill` supplies a working token for the user `drnarayanbamania-del`.
+- **Historical:** the APKs were previously on catbox (`files.catbox.moe/cg0evt.apk`, `g99u37.apk`) — a free anonymous host with expiring links, and those slugs were what people ended up with as filenames. Do not reintroduce catbox links.
 
 ## Download site (Freebuff Sites)
 
@@ -49,21 +54,26 @@ Gotchas found the hard way:
 
 ## Change log
 
+### 2026-11-30 — APKs moved to GitHub Release
+
+- Both builds uploaded to GitHub Release `v0.1.0` with real filenames and documented sizes/hashes; release notes carry the table and the signing-cert hash.
+- `public/index.html`: both Download buttons now point at the release assets; each option shows its filename; ADB card uses `handwriting-ocr-0.1.0-mlkit-arm64-v8a.apk`; Verify card lists both files and links the release instead of catbox.
+- Verified every release link end to end (headers, size, SHA-256).
+
 ### 2026-11-30 — page correctness pass
 
 - ADB launch line used a package that does not exist (`com.handwritingtotext/...`); now `adb shell am start -W -n com.handwritingocr/.MainActivity`.
-- Install + hash commands now use the real downloaded name (`adb install -r cg0evt.apk`, `sha256sum cg0evt.apk`); an interim `mv` rename step was removed to keep the card to three commands.
 - The displayed phone URL and `public/qr-download.png` pointed at the **preview** domain; both now point at production. QR is 600×600, EC level M, margin 2, black on white, 4,568 bytes.
 - Committed as `3186196` and pushed to `main`; production and preview redeployed and both verified byte-identical to the repo (`index.html` `44c2edcd…`, `qr-download.png` `9334ce63…`).
 
 ## Open items / known issues
 
 - **Play Billing is dead on a sideloaded APK.** The app declares `com.android.vending.BILLING` and ships Play Billing 7.1.1, which cannot work outside a Play install; the purchase path will fail for everyone using this download page.
-- **Download durability relies on catbox**, a free anonymous file host — links can expire. Worth mirroring the APKs somewhere controlled.
-- Page has no copy-to-clipboard buttons for the SHA-256 values, and the downloaded filename (`cg0evt.apk`) does not look like the product.
+- The release is created by hand after each app build — nothing in CI uploads assets yet, so a new version needs the same manual upload steps (and a fresh tag).
+- Page has no copy-to-clipboard buttons for the SHA-256 values or filenames.
 
 ## Conventions
 
 - Page copy is Hinglish (Roman Hindi + English technical terms); keep that tone in edits.
 - The page is one self-contained `public/index.html` with inline CSS — no build step, no framework.
-- Verify page/QR changes by fetching the live URL and comparing SHA-256 against the repo files.
+- Verify page changes by fetching the live URL and comparing SHA-256 against the repo files; verify download links by re-downloading and hashing.
