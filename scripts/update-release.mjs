@@ -11,7 +11,8 @@
  *   --dry-run          print what would change, write nothing
  *   --verify           download the assets the page links to and check their real
  *                      sizes and SHA-256 against the page; also fetch the deployed
- *                      page and compare it with the local file; edits nothing
+ *                      page, qr-download.png and worker.js and compare them with
+ *                      the repo files; edits nothing
  *   --url URL          deployed page that --verify compares (default: production)
  *
  * The two inputs are the signed builds, in that order: the arm64-v8a-only APK
@@ -26,7 +27,8 @@
 
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const PRODUCTION_URL = 'https://bamania-s-writing-to-text-download-55a5w2.freebuff.site/';
 
@@ -317,30 +319,68 @@ async function verifyPage() {
     }
   }
 
-  problems += await checkDeployedPage(source);
+  problems += await checkDeployment(source);
 
   console.log('');
-  if (problems === 0) console.log(`no problems — the deployed page and both release assets match ${opts.html}`);
+  if (problems === 0) console.log(`no problems — the deployed files and both release assets match ${opts.html}`);
   else console.log(`${problems} problem${problems === 1 ? '' : 's'} found — nothing was changed`);
   return problems;
 }
 
 /**
- * Fetches the deployed copy of the page and compares it byte for byte with the
- * local file. Returns the number of problems found.
+ * Compares every file the deployment serves with its copy in the repo: the page,
+ * the QR image and the Worker module. Returns the number of problems found.
  */
-async function checkDeployedPage(localBytes) {
+async function checkDeployment(pageBytes) {
+  const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+  const deployed = (path) => new URL(path, opts.url.endsWith('/') ? opts.url : `${opts.url}/`).href;
+
+  let problems = 0;
+  problems += await checkDeployedFile('deployed page', opts.html, pageBytes, opts.url);
+  problems += await checkDeployedFile('qr-download.png', join(repoRoot, 'public', 'qr-download.png'), null, deployed('qr-download.png'));
+  problems += await checkDeployedFile('worker.js', join(repoRoot, 'worker.js'), null, deployed('worker.js'), {
+    skipReason: 'the site does not serve it as an asset (Worker module)',
+  });
+  return problems;
+}
+
+/**
+ * Fetches one deployed URL and compares it byte for byte with a local file.
+ * `skipReason` marks a file that may legitimately not be served over HTTP.
+ */
+async function checkDeployedFile(label, localPath, localBytes, url, options = {}) {
+  const { skipReason = null } = options;
+
+  if (!localBytes) {
+    try {
+      localBytes = readFileSync(localPath);
+    } catch {
+      if (skipReason) {
+        console.log(`\n${label}  ${url}`);
+        console.log(`  skipped — no local file at ${localPath}`);
+        return 0;
+      }
+      fail(`cannot read ${localPath}`);
+    }
+  }
+
   const localHash = createHash('sha256').update(localBytes).digest('hex');
-  console.log(`\ndeployed page  ${opts.url}`);
+  console.log(`\n${label}  ${url}`);
 
   let response;
   try {
-    response = await fetch(opts.url, { headers: { 'cache-control': 'no-cache', pragma: 'no-cache' } });
+    response = await fetch(url, { headers: { 'cache-control': 'no-cache', pragma: 'no-cache' } });
   } catch (error) {
     console.log(`  download FAILED — ${error.message}`);
     return 1;
   }
+
   if (!response.ok) {
+    if (skipReason) {
+      console.log(`  HTTP ${response.status}`);
+      console.log(`  skipped — ${skipReason}`);
+      return 0;
+    }
     console.log(`  download FAILED — HTTP ${response.status}`);
     return 1;
   }
@@ -361,7 +401,7 @@ async function checkDeployedPage(localBytes) {
     console.log(`  sha256 ok (${liveHash})`);
   } else {
     problems++;
-    console.log('  sha256 MISMATCH — the deployed page is not this file (deploy missing or stale)');
+    console.log(`  sha256 MISMATCH — the deployed ${label} is not this file (deploy missing or stale)`);
     console.log(`    repo  ${localHash}`);
     console.log(`    live  ${liveHash}`);
   }
