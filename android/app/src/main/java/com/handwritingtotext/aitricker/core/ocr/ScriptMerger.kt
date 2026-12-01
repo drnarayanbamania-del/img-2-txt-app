@@ -47,8 +47,12 @@ object ScriptMerger {
      * Devanagari plus the Latin lines that contain none.
      */
     fun mergeLines(latin: OcrPage, devanagari: OcrPage): List<OcrLine> {
+        // Tag where each line came from: block numbers are only comparable inside one
+        // recogniser, so the layout must not read a cross-model block change as a paragraph.
         val latinLines = latin.lines.filter { it.text.isNotBlank() }
+            .map { it.copy(source = OcrLine.SOURCE_LATIN) }
         val devanagariLines = devanagari.lines.filter { it.text.isNotBlank() }
+            .map { it.copy(source = OcrLine.SOURCE_DEVANAGARI) }
 
         val latinText = latinLines.joinToString("\n") { it.text }
         val devanagariText = devanagariLines.joinToString("\n") { it.text }

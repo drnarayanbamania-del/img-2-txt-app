@@ -37,12 +37,12 @@ class ScriptMergerTest {
     fun aMixedPageKeepsBothScripts() {
         val merged = ScriptMerger.merge(
             latin = page(
-                line("Finish the report by 5", top = 200),
+                line("Finish the report by 5", top = 40),
                 line("नमस्ते दोस्त", top = 10),
             ),
             devanagari = page(
                 line("नमस्ते दोस्त", top = 10),
-                line("Finish the report by 5", top = 200),
+                line("Finish the report by 5", top = 40),
             ),
         )
 
@@ -52,8 +52,8 @@ class ScriptMergerTest {
     @Test
     fun linesComeBackInReadingOrderNotRecogniserOrder() {
         val merged = ScriptMerger.merge(
-            latin = page(line("third", top = 300), line("first", top = 100)),
-            devanagari = page(line("दूसरा", top = 200)),
+            latin = page(line("third", top = 160), line("first", top = 100)),
+            devanagari = page(line("दूसरा", top = 130)),
         )
 
         assertEquals("first\nदूसरा\nthird", merged)

@@ -196,6 +196,29 @@ hash matched.
 `isConfident`/`FALLBACK_ROTATIONS`/`CONFIDENT_MIN_RATIO`, re-downloaded hash matched, notes
 updated to describe the fast path.
 
+### 2026-12-01 — paragraph breaks in the saved layout
+
+`LayoutFormatter` produced rows and `" | "` cells but every break was a single `\n`, so a
+multi-paragraph page looked like one block of lines. `toText` now inserts a blank line when
+
+- the vertical gap between two single-cell rows is at least `PARAGRAPH_GAP` (0.8) x the
+  page's median line height (median, so one big title cannot skew it), or
+- the two rows are a new ML Kit block **of the same recogniser** (`OcrLine.block`).
+
+`OcrLine` gained `block` (filled by `OcrPageMapper` from the block index) and `source`
+(`SOURCE_LATIN`/`SOURCE_DEVANAGARI`, tagged in `ScriptMerger.mergeLines`). The two models
+number blocks independently, so a cross-model block change is ignored; without that guard a
+merged Hindi+English page would have gained blank lines between its own lines. Table rows
+(multi-cell) never get blank lines, and box-less lines have no gap to compare, so they stay.
+
+Tests: `LayoutFormatterTest` gained paragraph gap, normal spacing, block change, cross-source
+block change and far-apart table rows; `OcrPageMapperTest` checks block indices survive the
+mapping; `MergedScanPipelineTest` adds a saved page
+`पहला पैराग्राफ\n\nदूसरा पैराग्राफ`. Two `ScriptMergerTest` fixtures used 80-170 px gaps between
+adjacent lines (now a paragraph by definition); their tops were tightened to real line spacing
+so the merge/layout expectations stayed the same. `:app:testDebugUnitTest` -> **142 tests, 0
+failures**. README updated; APK rebuilt and the `debug-2026-11-30-ondevice` asset replaced.
+
 ### 2026-12-01 — fewer wrong readings: rotation stability and junk-line removal
 
 Two ways the saved text was weaker than it could be, both fixed in pure Kotlin with tests:

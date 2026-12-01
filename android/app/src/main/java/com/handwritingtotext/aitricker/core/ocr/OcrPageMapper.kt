@@ -34,10 +34,11 @@ object OcrPageMapper {
     /** The page for these blocks; a null list (nothing recognised) is an empty page. */
     fun toPage(blocks: List<RecognizedBlock>?): OcrPage =
         OcrPage(
-            lines = blocks.orEmpty().flatMap { block ->
+            lines = blocks.orEmpty().flatMapIndexed { blockIndex, block ->
                 block.lines.map { line ->
                     OcrLine(
                         text = line.text,
+                        block = blockIndex,
                         top = line.box?.top ?: 0,
                         left = line.box?.left ?: 0,
                         bottom = line.box?.bottom ?: 0,

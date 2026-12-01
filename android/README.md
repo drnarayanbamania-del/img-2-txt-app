@@ -85,17 +85,21 @@ Gradle 8.9 — the minimum for AGP 8.7.3. On Windows use `gradlew.bat assembleDe
 
 ## Tests
 
-`./gradlew testDebugUnitTest` runs 135 unit tests. The OCR engine itself is behind
+`./gradlew testDebugUnitTest` runs 142 unit tests. The OCR engine itself is behind
 `OcrEngine`, so everything above it (repositories, batch) is tested with fakes; the merge
 rule, the word-level gap filling, the Devanagari repair, the row/column layout, the rotation
 choice and the recogniser-to-page mapping have their own pure JVM tests in
 `ScriptMergerTest`, `DevanagariTextTest`, `LayoutFormatterTest`, `RotationPolicyTest` and
 `OcrPageMapperTest`.
 
-Two robustness rules sit in those pure pieces: a tilted reading only replaces the upright one
+Three robustness rules sit in those pure pieces: a tilted reading only replaces the upright one
 when it finds at least 8 more readable characters and 20% more again (a sideways pass that
-adds a stray letter is a misread, not more text), and lines with no letter or digit at all —
-`| |`, `— ·` — are dropped instead of being saved as text.
+adds a stray letter is a misread, not more text); lines with no letter or digit at all —
+`| |`, `— ·` — are dropped instead of being saved as text; and a paragraph break (a vertical
+gap of at least 0.8 of the usual line height, or a new ML Kit block inside one recogniser)
+becomes a blank line, while table rows always stay one line each. Block numbers are compared
+only within one recogniser, because the Latin and Devanagari models number their blocks
+independently.
 
 `MergedScanPipelineTest` closes the gap between those pieces and the database: its reader
 (`MergingOcrEngine`) is handed a page as ML Kit describes it — lines and words with boxes,

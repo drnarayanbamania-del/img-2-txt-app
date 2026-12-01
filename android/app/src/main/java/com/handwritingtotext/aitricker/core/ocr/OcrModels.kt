@@ -22,7 +22,21 @@ data class OcrLine(
     val bottom: Int = top,
     val right: Int = left,
     val words: List<OcrWord> = emptyList(),
-)
+    /**
+     * The recogniser block this line came from. A block change starts a new paragraph, but only
+     * inside one recogniser: the Latin and Devanagari models number their blocks independently,
+     * so [source] is compared first.
+     */
+    val block: Int = 0,
+    /** Which recogniser read the line: [SOURCE_LATIN] or [SOURCE_DEVANAGARI]. */
+    val source: Int = SOURCE_LATIN,
+) {
+
+    companion object {
+        const val SOURCE_LATIN = 0
+        const val SOURCE_DEVANAGARI = 1
+    }
+}
 
 /** What one recogniser returned for a page. */
 data class OcrPage(val lines: List<OcrLine>) {

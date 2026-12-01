@@ -155,6 +155,25 @@ class MergedScanPipelineTest {
     }
 
     @Test
+    fun aPageWithTwoParagraphsIsSavedWithABlankLineBetweenThem() = runTest {
+        engine.script(
+            OcrPage(emptyList()) to OcrPage(
+                listOf(
+                    line(text = "पहला पैराग्राफ", top = 10, left = 0, right = 400),
+                    line(text = "दूसरा पैराग्राफ", top = 90, left = 0, right = 400),
+                ),
+            ),
+        )
+
+        val saved = scans.recognize(page)
+
+        assertEquals(
+            "पहला पैराग्राफ\n\nदूसरा पैराग्राफ",
+            saved.extractedText,
+        )
+    }
+
+    @Test
     fun theMergedTextIsWhatTheCountsAndTitleAreBuiltFrom() = runTest {
         engine.script(mixedPage(), hindiPage("हम ने कहा"))
 
@@ -186,7 +205,7 @@ class MergedScanPipelineTest {
                 ),
                 line(
                     text = "Invoice total",
-                    top = 60,
+                    top = 40,
                     left = 0,
                     right = 400,
                     words = listOf(OcrWord("Invoice", 0, 60), OcrWord("total", 70, 130)),

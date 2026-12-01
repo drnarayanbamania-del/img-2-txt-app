@@ -120,6 +120,19 @@ class OcrPageMapperTest {
     }
 
     @Test
+    fun everyBlockIndexIsKeptSoParagraphBreaksSurviveTheMapping() {
+        val page = OcrPageMapper.toPage(
+            listOf(
+                RecognizedBlock(listOf(line("first", top = 0))),
+                RecognizedBlock(listOf(line("second", top = 40))),
+            ),
+        )
+
+        assertEquals(listOf(0, 1), page.lines.map { it.block })
+        assertEquals(listOf(OcrLine.SOURCE_LATIN, OcrLine.SOURCE_LATIN), page.lines.map { it.source })
+    }
+
+    @Test
     fun nothingRecognisedIsAnEmptyPage() {
         assertEquals(emptyList<OcrLine>(), OcrPageMapper.toPage(null).lines)
         assertEquals(emptyList<OcrLine>(), OcrPageMapper.toPage(emptyList()).lines)
