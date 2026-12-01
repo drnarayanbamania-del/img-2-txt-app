@@ -76,6 +76,26 @@ The shipped OCR is ML Kit text recognition plus Gemini calls straight from the a
 
 ## Change log
 
+### 2026-12-01 — subscription APK published from Actions (`subscription-2026-12-01-350`)
+
+First CI run of the subscription build failed on every Robolectric test: `MavenArtifactFetcher`
+could not download `android-all` (FileNotFoundException/404). The release workflow now caches
+`~/.m2/repository` (`robolectric-${{ runner.os }}-4.14.1-sdk34-v1`, like `android.yml`) and
+retries the test step once; the re-run went green. Commit `a508fd4`.
+
+Run `46715329518` (#3) → success. Release `subscription-2026-12-01-350` (pre-release) holds
+`handwriting-to-text-0.1.0-debug-arm64-v8a.apk`, 43,081,721 B, sha256
+`199ecba15f0cb0df43a2c4ad0d266a29a2d8d29db38e2d03c9564dbbbf56ab50`; the downloaded file matched
+the asset digest, and jadx on its `classes9.dex` shows `PRO_UPI_ID = "drnarayanbamania-2@oksbi"`,
+`PRO_PRICE_INR = "350"`, `PRO_API_BASE_URL = "https://bamania-s-writing-to-text-pro-verifier-37xk54-preview.freebuff.site"`.
+The same dex has `SubscriptionVerifier` and **no** `ProPurchaseRepository`, so the old PIN
+unlock is really gone from the published build.
+
+The verifier is deployed on its **preview** environment only; publishing production and
+rebuilding with `-PproApiBaseUrl=<production>` is still to do (production needs the owner's
+go-ahead). The preview D1 still holds the two curl test rows (`testdevice0001` approved,
+`testdevice0002` claim rejected as duplicate) — harmless, but delete them if the data matters.
+
 ### 2026-12-01 — Pro is a server-verified Rs 350/month subscription
 
 The one-time local unlock was replaced, because "I have paid" + a PIN is still a local
