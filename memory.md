@@ -76,6 +76,29 @@ The shipped OCR is ML Kit text recognition plus Gemini calls straight from the a
 
 ## Change log
 
+### 2026-12-01 — first configured CI build (UPI + Rs 350) works
+
+Ran **Android release APK** through `workflow_dispatch` on `main` (`c41b98a`) with
+`abiFilter=arm64-v8a`, `tag=ci-2026-12-01-pro-upi`, `prerelease=true`,
+`proUpiId=drnarayanbamania-2@oksbi`, `proPriceInr=350`.
+
+- Run `46709491148` (#1) → **completed success**; all steps green, including the new "Check the
+  Pro inputs", unit tests and assemble. Release `ci-2026-12-01-pro-upi` (id `465165746`) holds
+  `handwriting-to-text-0.1.0-debug-arm64-v8a.apk`, 43,061,941 B, sha256
+  `6101c9f67f1d6c4788ecd234d6f395a289f59655cfc69f4abef77130a10914f0`; the downloaded file's hash
+  matched GitHub's `digest`.
+- The downloaded APK really is configured: jadx on `classes9.dex` shows
+  `BuildConfig.PRO_UPI_ID = "drnarayanbamania-2@oksbi"` and `PRO_PRICE_INR = "350"`; the dex
+  string table carries the ID once. Package `com.handwritingtotext` 0.1.0 (23), minSdk 24.
+- CI's APK is ~3.4 MB smaller than the same build made here (43.06 vs 46.52 MB) although the
+  entry list (577) and the uncompressed total (62,054,734 vs 62,054,918 B) are the same — only
+  the deflate/zip output differs between the two environments, not the content.
+- The git credential token has the `workflow` scope, so dispatching from this machine works
+  (`POST /actions/workflows/release.yml/dispatches`, body `{ref, inputs}`).
+
+Not verified: the APK on a phone (no device attached), and that a UPI app opens the
+`upi://pay?pa=drnarayanbamania-2%40oksbi&am=350` link.
+
 ### 2026-12-01 — release workflow takes the Pro UPI ID and price
 
 `.github/workflows/release.yml` gained two dispatch inputs so a configured APK can be built in
