@@ -76,6 +76,29 @@ The shipped OCR is ML Kit text recognition plus Gemini calls straight from the a
 
 ## Change log
 
+### 2026-12-01 — verifier published to production, APK rebuilt against it
+
+Production environment of site `3c9b7a52-8e14-4f6d-9b27-5a1c0e7d4f83`: D1 `DB` created
+(`42909df1-47fe-47ba-8e5e-4541ed04ab87`), the **same** `SIGNING_KEY_PKCS8` and `ADMIN_KEY` set
+as preview (so the public key already inside the APK still verifies production tokens),
+deployed and published → `https://bamania-s-writing-to-text-pro-verifier-37xk54.freebuff.site`.
+
+Checked live: health `{priceInr:350, periodDays:30}`; `/` now serves the page (the worker got
+an `env.ASSETS.fetch` fallback instead of a JSON 404); claim → pending; approve → active for
+exactly 30.00 days; token verifies with `server/.secrets/signing-public.txt` and fails after
+editing `expiresAt`; wrong `x-admin-key` → 403; cancel → `autoRenew false` with the expiry kept.
+Note: `$(cat server/.secrets/admin-key.txt)` can carry a stray CR in Git Bash — use
+`tr -d '\r\n'` or the header silently fails the length check.
+
+The build default `PRO_API_BASE_URL` is the production origin now, and the release workflow
+has a `proApiBaseUrl` input (validated as an https origin) that is passed to tests and the
+assemble. Run `46716775040` → success; release `pro-subscription-2026-12-01-350` (pre-release)
+holds the APK, 43,081,721 B, sha256 `0452d1be025cb8f8050034303347893cb01558441f4af4a8ec2a9593e2cbe546`
+(matches the downloaded file); its `BuildConfig` has `PRO_API_BASE_URL` = the production URL,
+`PRO_PRICE_INR = "350"`, `PRO_UPI_ID = "drnarayanbamania-2@oksbi"`. The production D1 holds
+one test claim (`proddevice0001`, UTR `PROD123456789`, approved to 2026-12-31) — harmless, but
+there is no delete endpoint, so it stays until the database is reset.
+
 ### 2026-12-01 — subscription APK published from Actions (`subscription-2026-12-01-350`)
 
 First CI run of the subscription build failed on every Robolectric test: `MavenArtifactFetcher`
@@ -91,10 +114,9 @@ the asset digest, and jadx on its `classes9.dex` shows `PRO_UPI_ID = "drnarayanb
 The same dex has `SubscriptionVerifier` and **no** `ProPurchaseRepository`, so the old PIN
 unlock is really gone from the published build.
 
-The verifier is deployed on its **preview** environment only; publishing production and
-rebuilding with `-PproApiBaseUrl=<production>` is still to do (production needs the owner's
-go-ahead). The preview D1 still holds the two curl test rows (`testdevice0001` approved,
-`testdevice0002` claim rejected as duplicate) — harmless, but delete them if the data matters.
+That build pointed at the **preview** verifier and was superseded the same day by
+`pro-subscription-2026-12-01-350` (production URL). The preview D1 still holds the two curl
+test rows (`testdevice0001` approved, `testdevice0002` claim rejected as duplicate).
 
 ### 2026-12-01 — Pro is a server-verified Rs 350/month subscription
 
