@@ -5,13 +5,13 @@ import com.handwritingtotext.aitricker.core.ocr.OcrEngine
 import com.handwritingtotext.aitricker.core.ocr.OcrEngineException
 import com.handwritingtotext.aitricker.core.ocr.OcrPage
 import com.handwritingtotext.aitricker.core.ocr.OcrResult
-import com.handwritingtotext.aitricker.core.ocr.ScriptMerger
+import com.handwritingtotext.aitricker.core.ocr.PageComposer
 
 /**
  * An [OcrEngine] that is handed a page the way ML Kit describes it — lines with boxes and words
- * with boxes — and composes the result with the **real** merge, word filling, layout and
- * Devanagari repair. Repositories can then be tested against the text that actually gets saved,
- * instead of a hand-written string that skips that whole path.
+ * with boxes — and composes it with [PageComposer], the same code the real engine runs (merge,
+ * word filling, layout, Devanagari repair, trim, language hint). Repositories can then be
+ * tested against the text that actually gets saved, instead of a hand-written string.
  */
 class MergingOcrEngine : OcrEngine {
 
@@ -23,10 +23,8 @@ class MergingOcrEngine : OcrEngine {
     override suspend fun recognize(bitmap: Bitmap): OcrResult {
         calls++
         val next = queue.removeFirstOrNull()
-            ?: throw OcrEngineException("No text was found in that image.")
-        val text = ScriptMerger.merge(latin = next.latin, devanagari = next.devanagari).trim()
-        if (text.isEmpty()) throw OcrEngineException("No text was found in that image.")
-        return OcrResult(text = text, language = ScriptMerger.hintLanguage(text))
+            ?: throw OcrEngineException(PageComposer.NO_TEXT_MESSAGE)
+        return PageComposer.require(latin = next.latin, devanagari = next.devanagari)
     }
 
     /** Queues one page per call, in order: what the Latin model returned and the Devanagari one. */

@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.handwritingtotext.aitricker.core.ocr.OcrLine
 import com.handwritingtotext.aitricker.core.ocr.OcrPage
 import com.handwritingtotext.aitricker.core.ocr.OcrWord
+import com.handwritingtotext.aitricker.core.ocr.PageComposer
 import com.handwritingtotext.aitricker.core.ocr.ScriptMerger
 import com.handwritingtotext.aitricker.core.translate.LanguageDetector
 import com.handwritingtotext.aitricker.data.db.AppDatabase
@@ -118,6 +119,17 @@ class MergedScanPipelineTest {
         val saved = scans.recognize(page)
 
         assertEquals("हम ने कहा", saved.extractedText)
+    }
+
+    @Test
+    fun aPageWithNothingReadableFailsInsteadOfSavingBlankText() = runTest {
+        engine.script(OcrPage(emptyList()) to OcrPage(emptyList()))
+
+        val thrown = runCatching { scans.recognize(page) }.exceptionOrNull()
+
+        assertTrue(thrown is OcrException)
+        assertEquals(PageComposer.NO_TEXT_MESSAGE, thrown?.message)
+        assertTrue(scanDao.observeActive().first().isEmpty())
     }
 
     @Test

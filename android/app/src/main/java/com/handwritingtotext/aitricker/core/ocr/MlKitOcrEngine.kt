@@ -58,21 +58,23 @@ class MlKitOcrEngine : OcrEngine {
         }
 
         val best = RotationPolicy.bestOf(candidates)
-            ?: throw OcrEngineException("No text was found in that image.")
+            ?: throw OcrEngineException(PageComposer.NO_TEXT_MESSAGE)
 
         return OcrResult(text = best.text, language = ScriptMerger.hintLanguage(best.text))
     }
 
-    /** Both models on one orientation, merged and laid out. Empty when nothing was read. */
+    /**
+     * Both models on one orientation, composed the same way the tests compose a page. Empty
+     * when nothing was read.
+     */
     private suspend fun readPage(upright: Bitmap): String {
         val image = InputImage.fromBitmap(upright, 0)
         val latin = read(latinRecognizer(), image)
         val devanagari = read(devanagariRecognizer(), image)
-        if (latin == null && devanagari == null) return ""
-        return ScriptMerger.merge(
+        return PageComposer.compose(
             latin = latin.toPage(),
             devanagari = devanagari.toPage(),
-        ).trim()
+        )?.text ?: ""
     }
 
     private fun rotated(bitmap: Bitmap, degrees: Int): Bitmap {

@@ -200,15 +200,24 @@ updated to describe the fast path.
 
 `ScriptMerger`/`DevanagariText` were tested on their own and the repositories with a fake that
 returned a finished string, so nothing checked the text that actually reaches the database.
+`core/ocr/PageComposer` is now the single composition step — `compose` (merge, trim, language
+hint, null when nothing was read) and `require` (same, throwing `OcrEngineException` with
+`NO_TEXT_MESSAGE`). `MlKitOcrEngine.readPage` calls `compose` and gives up with the same
+constant; the fake calls `require`.
+
 `test/.../data/repository/MergingOcrEngine.kt` is an `OcrEngine` queued with `(latin, deva)`
-`OcrPage`s (lines **and** words with boxes) and composing them with the real
-`ScriptMerger.merge`; `MergedScanPipelineTest` (Robolectric, in-memory Room) then asserts on
+`OcrPage`s (lines **and** words with boxes) and composing them with `PageComposer` — the real
+one, not a copy; `MergedScanPipelineTest` (Robolectric, in-memory Room) then asserts on
 what `ScanRepository.recognize` and `BatchRepository.scanBatch` store: `Total 500 कुल` (Latin
 words folded into a letter-split Hindi line) plus a Latin-only row below it, title/counts
 built from that text, `hi` language hint and per-page `hi` detection, a split Hindi word saved
 rejoined (`न म स ् त े` → `नमस्ते`), real words left alone (`हम ने कहा`), and both pages of a
-batch keeping their own text/order/language. `:app:testDebugUnitTest` → **121 tests, 0
-failures**. Test-only change, so the published APK still matches the source.
+batch keeping their own text/order/language, plus a page with nothing readable failing with
+`PageComposer.NO_TEXT_MESSAGE` instead of saving blank text. What stays engine-side is only
+the `Text`/`elements` → `OcrPage` mapping, which needs ML Kit objects a unit test cannot
+build. `:app:testDebugUnitTest` → **122 tests, 0 failures**. APK rebuilt and the
+`debug-2026-11-30-ondevice` asset replaced (sha256
+`1bfe0f939765dd96e2b1a9b4878404a03b8cbb3e562f3fe2d30533a4660d674a`, re-download matched).
 
 ### 2026-11-30 — mixed-line OCR: word-level fill and Devanagari repair
 
