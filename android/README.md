@@ -84,8 +84,9 @@ Not implemented yet: Play purchase verification (Play Billing cannot run on a si
 APK, which is why Pro is sold over UPI), flip-book screens, an OCR language picker in the UI,
 folder renaming, sync/upload to another device. The subscription is server-verified; the
 honest limits are that a determined user can still patch the APK itself (the token check is
-in the client), that the UPI reference is confirmed by the owner rather than by a bank API,
-and that the verifier is currently deployed on its Sites **preview** environment.
+in the client) and that the UPI reference is confirmed by the owner rather than by a bank API.
+The verifier's production URL (`https://bamania-s-writing-to-text-pro-verifier-37xk54.freebuff.site`)
+is the build default; `-PproApiBaseUrl=…` points a build at the preview instead.
 
 ## Building
 

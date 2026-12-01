@@ -55,6 +55,11 @@ export default {
         return await reject(request, env);
       }
 
+      // Everything that is not an API route is the static page in public/.
+      if (!url.pathname.startsWith("/api/") && env.ASSETS) {
+        return await env.ASSETS.fetch(request);
+      }
+
       return json({ error: "Not found." }, 404);
     } catch (error) {
       return json({ error: error instanceof Error ? error.message : String(error) }, 500);

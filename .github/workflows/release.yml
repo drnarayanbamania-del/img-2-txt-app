@@ -36,6 +36,13 @@ on:
         required: false
         default: '149'
         type: string
+      # Where the signed subscription tokens come from. The default is the published
+      # production verifier; only a build that should talk to the preview overrides it.
+      proApiBaseUrl:
+        description: 'Verifier base URL compiled into BuildConfig.PRO_API_BASE_URL'
+        required: false
+        default: 'https://bamania-s-writing-to-text-pro-verifier-37xk54.freebuff.site'
+        type: string
 
 concurrency:
   group: android-release
@@ -57,6 +64,7 @@ jobs:
       TAG: ${{ inputs.tag }}
       PRO_UPI_ID: ${{ inputs.proUpiId }}
       PRO_PRICE_INR: ${{ inputs.proPriceInr }}
+      PRO_API_BASE_URL: ${{ inputs.proApiBaseUrl }}
 
     steps:
       - name: Checkout
@@ -117,12 +125,16 @@ jobs:
             echo "proPriceInr must be rupees with up to two decimals, got '$PRO_PRICE_INR'." >&2
             exit 1
           fi
+          if ! printf '%s' "$PRO_API_BASE_URL" | grep -Eq '^https://[A-Za-z0-9.-]+$'; then
+            echo "proApiBaseUrl must be an https origin with no path, got '$PRO_API_BASE_URL'." >&2
+            exit 1
+          fi
           {
             echo "### Pro card"
             if [ "$PRO_UPI_ID" = "SET-YOUR-UPI-ID@bank" ]; then
-              echo 'Placeholder UPI ID - the APK hides the pay buttons; only the admin PIN unlocks Pro.'
+              echo 'Placeholder UPI ID - the APK hides the pay buttons, so no subscription can start.'
             else
-              echo "UPI ID \`$PRO_UPI_ID\`, price Rs $PRO_PRICE_INR."
+              echo "UPI ID \`$PRO_UPI_ID\`, price Rs $PRO_PRICE_INR, verifier \`$PRO_API_BASE_URL\`."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -131,13 +143,15 @@ jobs:
           # Robolectric fetches android-all on first use; retry once so a single dropped
           # download does not fail every Robolectric test in the run.
           ./gradlew --no-daemon --console=plain testDebugUnitTest \
-            -PproUpiId="$PRO_UPI_ID" -PproPriceInr="$PRO_PRICE_INR" ||
+            -PproUpiId="$PRO_UPI_ID" -PproPriceInr="$PRO_PRICE_INR" \
+            -PproApiBaseUrl="$PRO_API_BASE_URL" ||
           ./gradlew --no-daemon --console=plain testDebugUnitTest \
-            -PproUpiId="$PRO_UPI_ID" -PproPriceInr="$PRO_PRICE_INR"
+            -PproUpiId="$PRO_UPI_ID" -PproPriceInr="$PRO_PRICE_INR" \
+            -PproApiBaseUrl="$PRO_API_BASE_URL"
 
       - name: Assemble debug APK
         run: |
-          args=(-PproUpiId="$PRO_UPI_ID" -PproPriceInr="$PRO_PRICE_INR")
+          args=(-PproUpiId="$PRO_UPI_ID" -PproPriceInr="$PRO_PRICE_INR" -PproApiBaseUrl="$PRO_API_BASE_URL")
           if [ "$ABI_FILTER" != "universal" ]; then
             args+=(-PabiFilter="$ABI_FILTER")
           fi

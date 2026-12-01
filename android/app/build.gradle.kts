@@ -32,7 +32,7 @@ val proPriceInr: String = (project.findProperty("proPriceInr") as String?)
 val proApiBaseUrl: String = (project.findProperty("proApiBaseUrl") as String?)
     ?.trim()
     ?.takeIf { it.isNotEmpty() }
-    ?: "https://bamania-s-writing-to-text-pro-verifier-37xk54-preview.freebuff.site"
+    ?: "https://bamania-s-writing-to-text-pro-verifier-37xk54.freebuff.site"
 
 android {
     namespace = "com.handwritingtotext.aitricker"
