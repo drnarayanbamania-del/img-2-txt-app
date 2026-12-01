@@ -51,15 +51,23 @@ Implemented, matching the released app's data model:
   identification runs while you type (400 ms debounce), and such a draft has no scan to save;
 - copy and share of the text, plus an on-device PDF export (a single scan for free, a whole
   folder with Pro), with no server allowance;
-- a paid tier that works on a sideloaded APK (`core/entitlement/`): Play Billing needs a
-  Play install, so Pro is paid over UPI instead — the app shows the owner's UPI ID and opens
-  a `upi://pay` link (`UpiLink`), "I have paid" is remembered across restarts
-  (`SharedPreferencesProStore`), and the admin PIN (`ProPurchaseRepository.ADMIN_PIN`, the
-  same `141279` the distributed build uses) unlocks Pro on that phone; `ProPolicy` holds the
-  limits (free: 5 pages per batch and single-scan PDF; Pro: 20 pages and folder PDF). The
-  UPI ID and price come from the build (`-PproUpiId=…`, `-PproPriceInr=…`, which land in
-  `BuildConfig.PRO_UPI_ID` / `PRO_PRICE_INR`); without them the build ships the placeholder
-  `SET-YOUR-UPI-ID@bank` and the pay buttons stay hidden, so only the admin PIN unlocks Pro;
+- a **monthly Pro subscription (Rs 350)** that a sideloaded APK can actually sell
+  (`core/subscription/` + `server/`): Play Billing needs a Play install, so payment is UPI.
+  The buyer pays the owner's UPI ID through a `upi://pay` link (`UpiLink`) and submits the UPI
+  reference (UTR); the verifier service records the claim, the owner approves the payment,
+  and the service returns an ECDSA P-256 signed token with start/expiry dates. The app
+  verifies that signature offline (`SubscriptionVerifier`), keeps the token, and gates every
+  Pro feature on the signed expiry (`SubscriptionState.isProAt`), so an expired subscription
+  closes by itself, a refresh that cannot reach the server keeps the last verified plan, and
+  an edited token (a longer expiry) is rejected — no local setting can unlock Pro. Renewals
+  are monthly and can be cancelled (access continues to the expiry); `ProPolicy` holds the
+  limits (free: 5 pages per batch and single-scan PDF; Pro: 20 pages and folder PDF);
+- a small verifier service (`server/`, deployed with Sites + D1): `POST /api/claim`,
+  `GET /api/subscription`, `POST /api/subscription/cancel` and admin-only
+  `/api/admin/{pending,approve,reject}`. It signs tokens with `SIGNING_KEY_PKCS8` and guards
+  approvals with `ADMIN_KEY` (both Sites secrets); UPI ID, price and its URL reach the app as
+  `-PproUpiId`, `-PproPriceInr`, `-PproApiBaseUrl` → `BuildConfig.PRO_UPI_ID` /
+  `PRO_PRICE_INR` / `PRO_API_BASE_URL`;
 - on-device translation via ML Kit (`com.google.mlkit:translate`): 25 languages in a
   picker, the language pair's model downloads once (about 30 MB, needs internet that once)
   and translates offline afterwards, with copy/share of the result;
@@ -73,10 +81,11 @@ Implemented, matching the released app's data model:
 - Compose home screen: on-device note, folders, scans, trash, backup buttons.
 
 Not implemented yet: Play purchase verification (Play Billing cannot run on a sideloaded
-APK, which is why Pro is a local UPI + PIN unlock), flip-book screens, an OCR language picker
-in the UI, folder renaming, sync/upload to another device. The Pro unlock is local by design:
-the admin PIN is a shared secret in the APK, not a licence server, and no payment receipt is
-checked — the PIN is the confirmation.
+APK, which is why Pro is sold over UPI), flip-book screens, an OCR language picker in the UI,
+folder renaming, sync/upload to another device. The subscription is server-verified; the
+honest limits are that a determined user can still patch the APK itself (the token check is
+in the client), that the UPI reference is confirmed by the owner rather than by a bank API,
+and that the verifier is currently deployed on its Sites **preview** environment.
 
 ## Building
 
@@ -109,7 +118,7 @@ Gradle 8.9 — the minimum for AGP 8.7.3. On Windows use `gradlew.bat assembleDe
 
 ## Tests
 
-`./gradlew testDebugUnitTest` runs 180 unit tests. The OCR engine itself is behind
+`./gradlew testDebugUnitTest` runs 181 unit tests. The OCR engine itself is behind
 `OcrEngine`, so everything above it (repositories, batch) is tested with fakes; the merge
 rule, the word-level gap filling, the Devanagari repair, the row/column layout, the rotation
 choice and the recogniser-to-page mapping have their own pure JVM tests in

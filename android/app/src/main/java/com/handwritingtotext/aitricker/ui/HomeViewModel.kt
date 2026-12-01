@@ -6,8 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.handwritingtotext.aitricker.core.document.PdfExporter
 import com.handwritingtotext.aitricker.core.entitlement.Plan
 import com.handwritingtotext.aitricker.core.entitlement.ProPolicy
-import com.handwritingtotext.aitricker.core.entitlement.ProPurchaseRepository
-import com.handwritingtotext.aitricker.core.entitlement.UnlockResult
+import com.handwritingtotext.aitricker.core.subscription.SubscriptionRepository
+import com.handwritingtotext.aitricker.core.subscription.SubscriptionState
+import com.handwritingtotext.aitricker.core.subscription.SubscriptionStatus
 import com.handwritingtotext.aitricker.core.translate.TranslationLanguages
 import com.handwritingtotext.aitricker.data.db.FolderSummary
 import com.handwritingtotext.aitricker.data.db.ScanEntity
@@ -47,12 +48,16 @@ data class HomeUiState(
     val isTranslating: Boolean = false,
     /** Set once a PDF or backup is ready; the screen shares it and clears it again. */
     val exported: File? = null,
-    /** Free or Pro on this phone; the batch limit and folder PDF follow it. */
-    val plan: Plan = Plan.FREE,
-    /** Shown as "payment reported on …" until the admin PIN unlocks Pro. */
-    val paymentReportedAt: Long? = null,
+    /** True only while a server-signed subscription is unexpired; every Pro gate asks it. */
+    val isPro: Boolean = false,
+    val subscriptionStatus: SubscriptionStatus = SubscriptionStatus.NONE,
+    val subscriptionStartAt: Long? = null,
+    val subscriptionExpiresAt: Long? = null,
+    val subscriptionAutoRenew: Boolean = false,
+    /** UPI reference already reported and waiting for the owner's check. */
+    val pendingUtr: String? = null,
     val isProSheetOpen: Boolean = false,
-    val unlockError: String? = null,
+    val claimError: String? = null,
     val message: String? = null,
     val error: String? = null,
 )
@@ -63,7 +68,7 @@ class HomeViewModel(
     private val batches: BatchRepository,
     private val backups: BackupRepository,
     private val translator: TranslateRepository,
-    private val pro: ProPurchaseRepository,
+    private val subscriptions: SubscriptionRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeUiState())
@@ -72,15 +77,16 @@ class HomeViewModel(
     /** Debounced identification of whatever is in the editor. */
     private var detectJob: Job? = null
 
+    /** Recomputes the plan when the signed expiry passes while the app is open. */
+    private var expiryJob: Job? = null
+
     init {
         viewModelScope.launch {
-            // A StateFlow emits its current value first, so the stored plan lands immediately.
-            pro.state.collect { proState ->
-                _state.update {
-                    it.copy(plan = proState.plan, paymentReportedAt = proState.paymentReportedAt)
-                }
-            }
+            // A StateFlow emits its current value first, so the stored (verified) token lands
+            // immediately and an expired one is already closed.
+            subscriptions.state.collect { subscription -> applySubscription(subscription) }
         }
+        refreshSubscription()
         viewModelScope.launch {
             scans.observeScans().collect { list -> _state.update { it.copy(scans = list) } }
         }
@@ -114,7 +120,7 @@ class HomeViewModel(
     }
 
     fun scanBatch(pages: List<Uri>) {
-        val plan = _state.value.plan
+        val plan = currentPlan()
         if (!ProPolicy.canScanBatch(plan, pages.size)) {
             _state.update { it.copy(error = ProPolicy.batchLimitMessage(plan, pages.size)) }
             return
@@ -240,7 +246,7 @@ class HomeViewModel(
     }
 
     fun exportFolderPdf(folderId: Long) {
-        if (!ProPolicy.canExportFolderPdf(_state.value.plan)) {
+        if (!ProPolicy.canExportFolderPdf(currentPlan())) {
             _state.update { it.copy(error = ProPolicy.folderPdfMessage(), isProSheetOpen = true) }
             return
         }
@@ -285,43 +291,53 @@ class HomeViewModel(
         }
     }
 
-    fun openProSheet() = _state.update { it.copy(isProSheetOpen = true, unlockError = null) }
+    fun openProSheet() {
+        _state.update { it.copy(isProSheetOpen = true, claimError = null) }
+        // The card should show what the server says now, not what was cached last week.
+        refreshSubscription()
+    }
 
-    fun closeProSheet() = _state.update { it.copy(isProSheetOpen = false, unlockError = null) }
+    fun closeProSheet() = _state.update { it.copy(isProSheetOpen = false, claimError = null) }
 
-    /** "I have paid": keeps the claim on this phone until the admin PIN unlocks Pro. */
-    fun reportPayment() {
-        val reported = pro.reportPayment()
-        _state.update {
-            it.copy(
-                plan = reported.plan,
-                paymentReportedAt = reported.paymentReportedAt,
-                message = "Payment reported. Enter the admin PIN to unlock Pro.",
-            )
+    /** Asks the verifier for this device's subscription; also detects an expired renewal. */
+    fun refreshSubscription() {
+        viewModelScope.launch {
+            val subscription = subscriptions.refresh()
+            applySubscription(subscription, subscription.note)
         }
     }
 
-    fun unlockWithPin(pin: String) {
-        when (pro.unlockWithPin(pin)) {
-            UnlockResult.UNLOCKED -> _state.update {
-                it.copy(
-                    plan = Plan.PRO,
-                    paymentReportedAt = null,
-                    isProSheetOpen = false,
-                    unlockError = null,
-                    message = "Pro unlocked on this phone.",
-                )
-            }
-            UnlockResult.ALREADY_PRO -> _state.update {
-                it.copy(
-                    isProSheetOpen = false,
-                    unlockError = null,
-                    message = "Pro is already active on this phone.",
-                )
-            }
-            UnlockResult.WRONG_PIN -> _state.update {
-                it.copy(unlockError = "Wrong PIN. Nothing was changed.")
-            }
+    /** Reports the UPI reference of a Rs 350 payment. Approval happens on the server. */
+    fun reportPayment(utr: String) {
+        viewModelScope.launch {
+            _state.update { it.copy(claimError = null) }
+            runCatching { subscriptions.reportPayment(utr) }
+                .onSuccess { subscription ->
+                    applySubscription(
+                        subscription,
+                        "Payment reported. Pro unlocks after the UPI reference is checked.",
+                    )
+                }
+                .onFailure { error ->
+                    _state.update { it.copy(claimError = error.message ?: "Could not report that payment.") }
+                }
+        }
+    }
+
+    /** Turns monthly renewals off; the signed expiry date still works until it passes. */
+    fun cancelRenewal() {
+        viewModelScope.launch {
+            _state.update { it.copy(claimError = null) }
+            runCatching { subscriptions.cancelRenewal() }
+                .onSuccess { subscription ->
+                    applySubscription(
+                        subscription,
+                        "Renewal turned off. Pro stays on until the expiry date.",
+                    )
+                }
+                .onFailure { error ->
+                    _state.update { it.copy(claimError = error.message ?: "Could not cancel the renewal.") }
+                }
         }
     }
 
@@ -329,6 +345,36 @@ class HomeViewModel(
     fun reportUpiUnavailable() = _state.update {
         it.copy(message = "No UPI app was found - the UPI ID was copied instead.")
     }
+
+    private fun applySubscription(subscription: SubscriptionState, note: String? = null) {
+        _state.update {
+            it.copy(
+                subscriptionStatus = subscription.status,
+                subscriptionStartAt = subscription.startAt,
+                subscriptionExpiresAt = subscription.expiresAt,
+                subscriptionAutoRenew = subscription.autoRenew,
+                isPro = subscription.isProAt(System.currentTimeMillis()),
+                pendingUtr = subscription.pendingUtr,
+                claimError = null,
+                message = note ?: it.message,
+            )
+        }
+        scheduleExpiryCheck(subscription.expiresAt)
+    }
+
+    /** Flips the gates the moment the signed expiry passes, without waiting for a refresh. */
+    private fun scheduleExpiryCheck(expiresAt: Long?) {
+        expiryJob?.cancel()
+        if (expiresAt == null) return
+        val wait = expiresAt - System.currentTimeMillis()
+        if (wait <= 0) return
+        expiryJob = viewModelScope.launch {
+            delay(minOf(wait, EXPIRY_RECHECK_MILLIS))
+            applySubscription(subscriptions.restore())
+        }
+    }
+
+    private fun currentPlan(): Plan = if (_state.value.isPro) Plan.PRO else Plan.FREE
 
     fun consumeExported() = _state.update { it.copy(exported = null) }
 
@@ -349,6 +395,7 @@ class HomeViewModel(
 
     private companion object {
         const val DETECTION_DEBOUNCE_MILLIS = 400L
+        const val EXPIRY_RECHECK_MILLIS = 60L * 60 * 1000
     }
 
     private fun Throwable.friendlyMessage(): String =

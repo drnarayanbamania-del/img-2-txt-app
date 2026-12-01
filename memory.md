@@ -76,6 +76,45 @@ The shipped OCR is ML Kit text recognition plus Gemini calls straight from the a
 
 ## Change log
 
+### 2026-12-01 — Pro is a server-verified Rs 350/month subscription
+
+The one-time local unlock was replaced, because "I have paid" + a PIN is still a local
+setting: anyone who edited the store (or knew the PIN) had Pro.
+
+**Verifier service** (`server/`, Sites site `3c9b7a52-8e14-4f6d-9b27-5a1c0e7d4f83`, preview
+`https://bamania-s-writing-to-text-pro-verifier-37xk54-preview.freebuff.site`, D1 binding
+`DB`):
+
+- `POST /api/claim` {deviceId, utr} records the UPI reference (8-30 alnum, unique across the
+  database) as `pending`; nothing is unlocked by it.
+- `GET /api/subscription?deviceId=` returns the status plus a signed token
+  `v1.<base64url payload>.<base64url DER signature>` (ECDSA P-256, payload `{v,device,plan,
+  status,startAt,expiresAt,autoRenew,cancelledAt,issuedAt}`).
+- `POST /api/subscription/cancel` turns `auto_renew` off and keeps access to the expiry.
+- Admin-only (`x-admin-key`): `/api/admin/pending`, `/api/admin/approve` (extends from
+  `max(now, current expiry)` by 30 days per month), `/api/admin/reject`.
+- Secrets: `SIGNING_KEY_PKCS8` (private key, only on the server) and `ADMIN_KEY`; the local
+  copies live in `server/.secrets/` which is gitignored. The public key (SPKI base64) is baked
+  into `SubscriptionVerifier.PUBLIC_KEY_SPKI_BASE64` — it can only verify.
+- Schema is created on demand (`ensureSchema`), so no manual D1 migration step.
+
+**App** (`core/subscription/`): `SubscriptionVerifier` (hand-rolled base64 that accepts both
+standard and URL-safe alphabets — the public key is standard base64, the token is URL-safe),
+`SubscriptionState` (`isProAt(now)` is the only gate), `HttpSubscriptionApi`, `SubscriptionStore`
+(Android ID + the token only), `SubscriptionRepository` (restore → verify → expiry). The UI now
+shows plan status, start/expiry, renewal on/off, a UTR field for "I have paid", refresh and
+cancel-renewal; the admin-PIN unlock and `ProPurchaseRepository`/`ProStore` are gone.
+
+Verified: **181 unit tests, 0 failures** (`SubscriptionVerifierTest` 8: valid, other device,
+edited expiry, foreign key, foreign plan, expiry-before-start, malformed, empty key;
+`SubscriptionRepositoryTest` 12: fresh install, active, expiry, restart, edited stored token,
+offline refresh keeps last plan, expiry closes through offline, claim is only pending, bad UTR,
+cancel keeps access, foreign-device token, days-left). Server checked live with curl: health,
+claim → pending, admin list, approve → 30.00 days from a fresh start, signature verifies in
+Node and a one-year-edited payload fails, cancel → `autoRenew false` with access kept, wrong
+admin key → 403, duplicate UTR → 409. Not verified: the APK on a phone (no device attached),
+and the app against the live verifier end to end.
+
 ### 2026-12-01 — first configured CI build (UPI + Rs 350) works
 
 Ran **Android release APK** through `workflow_dispatch` on `main` (`c41b98a`) with

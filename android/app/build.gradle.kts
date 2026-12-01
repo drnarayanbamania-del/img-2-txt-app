@@ -25,7 +25,14 @@ val proUpiId: String = (project.findProperty("proUpiId") as String?)
 val proPriceInr: String = (project.findProperty("proPriceInr") as String?)
     ?.trim()
     ?.takeIf { it.isNotEmpty() }
-    ?: "149"
+    ?: "350"
+
+// The subscription verifier. Pro is only unlocked by a token this service signs, so the APK
+// has to know where it lives; -PproApiBaseUrl points a build at production.
+val proApiBaseUrl: String = (project.findProperty("proApiBaseUrl") as String?)
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: "https://bamania-s-writing-to-text-pro-verifier-37xk54-preview.freebuff.site"
 
 android {
     namespace = "com.handwritingtotext.aitricker"
@@ -39,6 +46,7 @@ android {
         versionName = "0.1.0"
         buildConfigField("String", "PRO_UPI_ID", buildConfigString(proUpiId))
         buildConfigField("String", "PRO_PRICE_INR", buildConfigString(proPriceInr))
+        buildConfigField("String", "PRO_API_BASE_URL", buildConfigString(proApiBaseUrl))
         if (abiFilter != null) {
             ndk { abiFilters += abiFilter }
         }

@@ -1,1 +1,4 @@
 out/
+
+# verifier signing/admin keys (never committed)
+server/.secrets/

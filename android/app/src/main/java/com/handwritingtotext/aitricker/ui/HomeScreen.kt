@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.handwritingtotext.aitricker.R
 import com.handwritingtotext.aitricker.core.entitlement.Plan
 import com.handwritingtotext.aitricker.core.entitlement.ProPolicy
+import com.handwritingtotext.aitricker.core.subscription.SubscriptionStatus
 import com.handwritingtotext.aitricker.core.image.CameraCapture
 import com.handwritingtotext.aitricker.core.share.Sharing
 import com.handwritingtotext.aitricker.core.translate.TranslationLanguages
@@ -81,8 +82,9 @@ fun HomeScreen(
     onDismissError: () -> Unit,
     onOpenPro: () -> Unit,
     onClosePro: () -> Unit,
-    onReportPayment: () -> Unit,
-    onUnlock: (String) -> Unit,
+    onReportPayment: (String) -> Unit,
+    onCancelRenewal: () -> Unit,
+    onRefreshSubscription: () -> Unit,
     onUpiUnavailable: () -> Unit,
     proUpiId: String,
     proUpiLink: String,
@@ -100,7 +102,7 @@ fun HomeScreen(
     }
     // The picker's page cap is fixed when its contract is created, so unlocking Pro has to
     // build a new launcher — otherwise a fresh Pro install would stay capped at 5 pages.
-    val pickLimit = ProPolicy.batchLimit(state.plan)
+    val pickLimit = ProPolicy.batchLimit(if (state.isPro) Plan.PRO else Plan.FREE)
     val picker = key(pickLimit) {
         rememberLauncherForActivityResult(
             ActivityResultContracts.PickMultipleVisualMedia(pickLimit),
@@ -176,8 +178,7 @@ fun HomeScreen(
 
             item {
                 PlanCard(
-                    plan = state.plan,
-                    paymentReportedAt = state.paymentReportedAt,
+                    state = state,
                     enabled = !state.isBusy,
                     onOpenPro = onOpenPro,
                 )
@@ -185,7 +186,10 @@ fun HomeScreen(
 
             item {
                 Text(
-                    text = stringResource(R.string.hint_batch, ProPolicy.batchLimit(state.plan)),
+                    text = stringResource(
+                        R.string.hint_batch,
+                        ProPolicy.batchLimit(if (state.isPro) Plan.PRO else Plan.FREE),
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -200,7 +204,8 @@ fun HomeScreen(
                         priceInRupees = proPriceInr,
                         onClose = onClosePro,
                         onReportPayment = onReportPayment,
-                        onUnlock = onUnlock,
+                        onCancelRenewal = onCancelRenewal,
+                        onRefreshSubscription = onRefreshSubscription,
                         onCopyUpi = { clipboard.setText(AnnotatedString(proUpiId)) },
                         onOpenUpi = {
                             val opened = runCatching {
@@ -610,8 +615,7 @@ private fun TrashRow(
 
 @Composable
 private fun PlanCard(
-    plan: Plan,
-    paymentReportedAt: Long?,
+    state: HomeUiState,
     enabled: Boolean,
     onOpenPro: () -> Unit,
 ) {
@@ -626,28 +630,39 @@ private fun PlanCard(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = stringResource(R.string.label_plan) + ": " + stringResource(
-                        if (plan == Plan.PRO) R.string.plan_pro else R.string.plan_free,
+                        if (state.isPro) R.string.plan_pro else R.string.plan_free,
                     ),
                     style = MaterialTheme.typography.titleSmall,
                 )
-                Text(
-                    text = if (paymentReportedAt != null) {
-                        stringResource(R.string.note_payment_reported, formatDate(paymentReportedAt))
-                    } else {
-                        stringResource(
-                            if (plan == Plan.PRO) R.string.note_pro_active else R.string.note_plan_free,
-                        )
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                Text(text = planSummary(state), style = MaterialTheme.typography.bodySmall)
             }
-            if (plan == Plan.FREE) {
-                Button(onClick = onOpenPro, enabled = enabled) {
-                    Text(stringResource(R.string.action_get_pro))
-                }
+            Button(onClick = onOpenPro, enabled = enabled) {
+                Text(
+                    stringResource(
+                        when {
+                            state.isPro -> R.string.action_manage_pro
+                            state.subscriptionStatus == SubscriptionStatus.EXPIRED -> R.string.action_renew_pro
+                            else -> R.string.action_get_pro
+                        },
+                    ),
+                )
             }
         }
     }
+}
+
+@Composable
+private fun planSummary(state: HomeUiState): String = when (state.subscriptionStatus) {
+    SubscriptionStatus.ACTIVE -> stringResource(
+        R.string.plan_pro_summary,
+        formatDate(state.subscriptionExpiresAt ?: 0L),
+    )
+    SubscriptionStatus.EXPIRED -> stringResource(
+        R.string.plan_expired_summary,
+        formatDate(state.subscriptionExpiresAt ?: 0L),
+    )
+    SubscriptionStatus.PENDING -> stringResource(R.string.plan_pending_summary)
+    SubscriptionStatus.NONE -> stringResource(R.string.note_plan_free)
 }
 
 @Composable
@@ -658,12 +673,13 @@ private fun ProCard(
     upiConfigured: Boolean,
     priceInRupees: String,
     onClose: () -> Unit,
-    onReportPayment: () -> Unit,
-    onUnlock: (String) -> Unit,
+    onReportPayment: (String) -> Unit,
+    onCancelRenewal: () -> Unit,
+    onRefreshSubscription: () -> Unit,
     onCopyUpi: () -> Unit,
     onOpenUpi: () -> Unit,
 ) {
-    var pin by remember { mutableStateOf("") }
+    var utr by remember { mutableStateOf("") }
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -672,22 +688,57 @@ private fun ProCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(text = stringResource(R.string.label_pro), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = stringResource(R.string.label_pro_monthly, priceInRupees),
+                    style = MaterialTheme.typography.titleMedium,
+                )
                 TextButton(onClick = onClose) {
                     Text(stringResource(R.string.action_close))
                 }
             }
 
-            if (state.plan == Plan.PRO) {
+            Text(text = stringResource(R.string.note_pro), style = MaterialTheme.typography.bodySmall)
+
+            if (state.isPro) {
                 Text(
-                    text = stringResource(R.string.note_pro_active),
+                    text = stringResource(
+                        R.string.plan_pro_summary,
+                        formatDate(state.subscriptionExpiresAt ?: 0L),
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                 )
+                state.subscriptionStartAt?.let { started ->
+                    Text(
+                        text = stringResource(R.string.label_started, formatDate(started)),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Text(
+                    text = stringResource(
+                        if (state.subscriptionAutoRenew) {
+                            R.string.note_auto_renew_on
+                        } else {
+                            R.string.note_auto_renew_off
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (state.subscriptionAutoRenew) {
+                    OutlinedButton(onClick = onCancelRenewal, enabled = !state.isBusy) {
+                        Text(stringResource(R.string.action_cancel_renewal))
+                    }
+                }
             } else {
-                Text(
-                    text = stringResource(R.string.note_pro),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                if (state.subscriptionStatus == SubscriptionStatus.EXPIRED) {
+                    Text(
+                        text = stringResource(
+                            R.string.plan_expired_summary,
+                            formatDate(state.subscriptionExpiresAt ?: 0L),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+
                 if (upiConfigured) {
                     Text(
                         text = stringResource(R.string.note_pro_price, priceInRupees),
@@ -717,44 +768,44 @@ private fun ProCard(
                     )
                 }
 
-                OutlinedButton(onClick = onReportPayment, enabled = !state.isBusy) {
-                    Text(stringResource(R.string.action_i_have_paid))
-                }
-                state.paymentReportedAt?.let { at ->
-                    Text(
-                        text = stringResource(R.string.note_payment_reported, formatDate(at)),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-
                 OutlinedTextField(
-                    value = pin,
-                    onValueChange = { typed -> pin = typed.filter(Char::isDigit).take(6) },
+                    value = utr,
+                    onValueChange = { typed -> utr = typed.filter { it.isLetterOrDigit() }.take(30) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.label_admin_pin)) },
+                    label = { Text(stringResource(R.string.label_utr)) },
                     singleLine = true,
-                    isError = state.unlockError != null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    isError = state.claimError != null,
                 )
                 Button(
-                    onClick = { onUnlock(pin) },
-                    enabled = !state.isBusy && pin.isNotEmpty(),
+                    onClick = { onReportPayment(utr) },
+                    enabled = !state.isBusy && utr.length >= 8,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(stringResource(R.string.action_unlock))
+                    Text(stringResource(R.string.action_i_have_paid))
                 }
-                state.unlockError?.let { message ->
+
+                state.pendingUtr?.let { pending ->
                     Text(
-                        text = message,
-                        color = MaterialTheme.colorScheme.error,
+                        text = stringResource(R.string.note_payment_pending, pending),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
+
+            TextButton(onClick = onRefreshSubscription) {
+                Text(stringResource(R.string.action_refresh_status))
+            }
+
+            state.claimError?.let { message ->
+                Text(
+                    text = message,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
         }
     }
 }
-
 @Composable
 private fun NoticeRow(message: String, color: androidx.compose.ui.graphics.Color, onDismiss: (() -> Unit)?) {
     Row(

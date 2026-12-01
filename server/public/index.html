@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BAMANIA'S WRITING TO TEXT — Pro verifier</title>
+<style>
+  body { margin: 0; padding: 32px 20px; font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+         background: #0b1220; color: #e7edf6; }
+  main { max-width: 620px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  p { color: #9fb0c7; line-height: 1.6; font-size: 14.5px; }
+  code { background: #16233a; border-radius: 6px; padding: 1px 6px; font-size: 13px; }
+  table { border-collapse: collapse; margin-top: 14px; width: 100%; font-size: 13.5px; }
+  th, td { text-align: left; padding: 7px 8px; border-top: 1px solid #1d2a3d; vertical-align: top; }
+  th { color: #cfe0f5; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pro subscription verifier</h1>
+  <p>Is service ka kaam sirf ek hai: UPI payment check hone ke baad app ke liye signed Pro
+     subscription token banana. App ka koi local setting Pro unlock nahi kar sakta —
+     signature is server ki private key se banti hai.</p>
+  <table>
+    <tr><th>Endpoint</th><th>Kaam</th></tr>
+    <tr><td><code>GET /api/health</code></td><td>plan, price aur period</td></tr>
+    <tr><td><code>POST /api/claim</code></td><td>UPI reference (UTR) report karna</td></tr>
+    <tr><td><code>GET /api/subscription?deviceId=</code></td><td>status + signed token</td></tr>
+    <tr><td><code>POST /api/subscription/cancel</code></td><td>renewal band karna (expiry tak access)</td></tr>
+    <tr><td><code>GET /api/admin/pending</code></td><td>owner: pending UPI claims (admin key)</td></tr>
+    <tr><td><code>POST /api/admin/approve</code></td><td>owner: payment ok → 30 din Pro</td></tr>
+    <tr><td><code>POST /api/admin/reject</code></td><td>owner: claim reject</td></tr>
+  </table>
+  <p style="margin-top:18px">Rs 350 / month · UPI only · koi Play Billing nahi.</p>
+</main>
+</body>
+</html>

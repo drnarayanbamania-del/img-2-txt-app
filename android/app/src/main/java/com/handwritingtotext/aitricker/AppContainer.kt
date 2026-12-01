@@ -2,8 +2,9 @@ package com.handwritingtotext.aitricker
 
 import android.content.Context
 import com.handwritingtotext.aitricker.BuildConfig
-import com.handwritingtotext.aitricker.core.entitlement.ProPurchaseRepository
-import com.handwritingtotext.aitricker.core.entitlement.SharedPreferencesProStore
+import com.handwritingtotext.aitricker.core.subscription.HttpSubscriptionApi
+import com.handwritingtotext.aitricker.core.subscription.SharedPreferencesSubscriptionStore
+import com.handwritingtotext.aitricker.core.subscription.SubscriptionRepository
 import com.handwritingtotext.aitricker.core.ocr.MlKitOcrEngine
 import com.handwritingtotext.aitricker.core.translate.MlKitLanguageIdentifier
 import com.handwritingtotext.aitricker.core.translate.MlKitTranslationEngine
@@ -58,13 +59,13 @@ class AppContainer(context: Context) {
     )
 
     /**
-     * Free/Pro on this phone. Local only: a sideloaded APK cannot use Play Billing. The UPI ID
-     * and price come from the build (-PproUpiId / -PproPriceInr); the defaults are placeholders.
+     * Pro subscription. Nothing local can unlock it: the verifier signs a token after the UPI
+     * payment is checked, and the app only trusts a token whose signature verifies and whose
+     * signed expiry date has not passed.
      */
-    val proRepository = ProPurchaseRepository(
-        store = SharedPreferencesProStore(context),
-        upiId = BuildConfig.PRO_UPI_ID,
-        priceInRupees = BuildConfig.PRO_PRICE_INR,
+    val subscriptionRepository = SubscriptionRepository(
+        api = HttpSubscriptionApi(BuildConfig.PRO_API_BASE_URL),
+        store = SharedPreferencesSubscriptionStore(context),
     )
 
 }

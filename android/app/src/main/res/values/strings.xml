@@ -32,22 +32,30 @@
     <string name="note_trash_retention">Deleted scans are kept for 30 days, then removed automatically.</string>
     <string name="error_no_text">No text was found in that image.</string>
 
-    <!-- Free/Pro. Play Billing cannot work on a sideloaded APK, so Pro is a local UPI + PIN unlock. -->
+    <!-- Pro is a monthly subscription verified by the server; no local setting can unlock it. -->
     <string name="label_plan">Plan</string>
     <string name="plan_free">Free</string>
     <string name="plan_pro">Pro</string>
-    <string name="label_pro">Pro</string>
     <string name="action_get_pro">Get Pro</string>
+    <string name="action_manage_pro">Manage</string>
+    <string name="action_renew_pro">Renew</string>
     <string name="action_close">Close</string>
     <string name="note_plan_free">Free: 5 pages per batch, single-scan PDF.</string>
-    <string name="note_pro_active">Pro is active: 20 pages per batch and folder PDF.</string>
-    <string name="note_pro">One-time unlock for this phone: 20 pages per batch and folder PDF. Paid over UPI, no Play account needed.</string>
-    <string name="note_pro_price">Amount: \u20b9%1$s. Pay from any UPI app, then tap "I have paid".</string>
+    <string name="label_pro_monthly">Pro \u2014 \u20b9%1$s / month</string>
+    <string name="note_pro">Monthly subscription: 20 pages per batch and folder PDF. Pay by UPI, then submit the UPI reference (UTR). Pro unlocks only after the payment is checked on the server.</string>
+    <string name="note_pro_price">\u20b9%1$s per month. Pay from any UPI app, then submit the reference below.</string>
     <string name="label_upi_id">UPI ID</string>
     <string name="action_open_upi">Open UPI app</string>
+    <string name="label_utr">UPI reference (UTR)</string>
     <string name="action_i_have_paid">I have paid</string>
-    <string name="note_payment_reported">Payment reported on %1$s. Enter the admin PIN to unlock Pro.</string>
-    <string name="note_upi_not_set">No UPI ID is set in this build, so there is nothing to pay. The admin PIN still unlocks Pro.</string>
-    <string name="label_admin_pin">Admin PIN</string>
-    <string name="action_unlock">Unlock</string>
+    <string name="note_payment_pending">UTR %1$s is waiting for confirmation.</string>
+    <string name="note_upi_not_set">No UPI ID is set in this build, so there is nothing to pay here.</string>
+    <string name="plan_pro_summary">Pro is on until %1$s.</string>
+    <string name="plan_expired_summary">Pro expired on %1$s.</string>
+    <string name="plan_pending_summary">Payment reported \u2014 waiting for confirmation.</string>
+    <string name="label_started">Started %1$s</string>
+    <string name="note_auto_renew_on">Monthly renewal is on.</string>
+    <string name="note_auto_renew_off">Renewal is off; access ends at the expiry date.</string>
+    <string name="action_cancel_renewal">Cancel renewal</string>
+    <string name="action_refresh_status">Refresh status</string>
 </resources>
