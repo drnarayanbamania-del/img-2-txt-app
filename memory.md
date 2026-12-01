@@ -532,6 +532,16 @@ Consequence to tell the user: the signature differs from the release key, so the
 and settings go with it. No device was attached (`adb devices` empty), so installation and
 the admin PIN were not exercised on a phone.
 
+Published as a **separate pre-release**, `pin-141279-2026-12-01` (release id 464580611,
+prerelease true, tag on `main`), keeping `v0.1.0` untouched:
+`https://github.com/drnarayanbamania-del/img-2-txt-app/releases/tag/pin-141279-2026-12-01`.
+Asset names carry the `-pin141279` suffix. Notes state the signature difference, the two
+cert SHA-256s, that `INSTALL_FAILED_UPDATE_INCOMPATIBLE` is expected without an uninstall,
+that uninstalling deletes local scans, and both sizes/hashes. Upload script:
+`out/apk/upload-pin-release.sh` (gitignored, token from `git credential fill`); verified by
+re-downloading both assets with a cache-buster and matching the GitHub API `digest`
+(`ec06b26d…` arm64, `64cad016…` universal).
+
 ### 2026-11-30 — `scripts/patch-admin-pin.mjs` and unsigned `141279` builds
 
 - `bun scripts/patch-admin-pin.mjs <apk> --to 141279 [--from 246810] [--out path]` replaces the 6-digit PIN in `classes.dex` (byte 4471038 in both release builds, single occurrence), recomputes the dex SHA-1 (offset 12, over bytes 32..end) and adler32 (offset 8, over bytes 12..end), and repacks the ZIP: every other entry's compressed bytes, CRC, name, time and attributes are copied verbatim, stored entries are aligned to 4 bytes (`.so` to 4096), and the data-descriptor flag is cleared.
