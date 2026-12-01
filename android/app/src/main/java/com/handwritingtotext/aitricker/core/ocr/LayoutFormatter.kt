@@ -5,8 +5,10 @@ package com.handwritingtotext.aitricker.core.ocr
  * two-column page does not collapse into a paragraph.
  *
  * Rules, matching what the released app's prompt asked for: one visual row per output line,
- * and cells of the same row are kept apart with ` | ` in left-to-right order. Nothing else
- * about a line's text is changed. Pure Kotlin, so the layout is unit-testable without ML Kit.
+ * and cells of the same row are kept apart with ` | ` in left-to-right order. Lines that hold
+ * no letter or digit at all (a rule, a stray mark, the `| |` a table gutter leaves behind) are
+ * dropped rather than saved as text. Nothing else about a line's text is changed. Pure Kotlin,
+ * so the layout is unit-testable without ML Kit.
  */
 object LayoutFormatter {
 
@@ -27,7 +29,7 @@ object LayoutFormatter {
      */
     fun toRows(lines: List<OcrLine>): List<List<OcrLine>> {
         val visible = lines
-            .filter { it.text.isNotBlank() }
+            .filter { carriesWords(it.text) }
             .sortedWith(compareBy({ it.top }, { it.left }))
 
         val rows = mutableListOf<MutableList<OcrLine>>()
@@ -41,6 +43,9 @@ object LayoutFormatter {
         }
         return rows.map { row -> row.sortedBy { it.left } }
     }
+
+    /** False for a line that is only punctuation or stray marks, which is never real text. */
+    private fun carriesWords(text: String): Boolean = text.any { it.isLetterOrDigit() }
 
     private fun sameRow(first: OcrLine, second: OcrLine): Boolean {
         val firstHeight = first.bottom - first.top

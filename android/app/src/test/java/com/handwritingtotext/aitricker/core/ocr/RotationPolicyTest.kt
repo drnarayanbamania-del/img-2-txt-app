@@ -117,6 +117,40 @@ class RotationPolicyTest {
     }
 
     @Test
+    fun aTiltedReadingWithOnlyASmallGainKeepsTheUprightText() {
+        // Two extra characters from a sideways pass are usually a misread, not more text.
+        val readable = RotationPolicy.Candidate("Total 1200", rotation = 0)
+        val slightlyMore = RotationPolicy.Candidate("Total 1200 ok", rotation = 90)
+
+        assertEquals(readable, RotationPolicy.bestOf(listOf(readable, slightlyMore)))
+    }
+
+    @Test
+    fun aTiltedReadingThatFindsClearlyMoreTextWins() {
+        val nearlyUnreadable = RotationPolicy.Candidate("Paid", rotation = 0)
+        val readable = RotationPolicy.Candidate("Purchase order 42", rotation = 180)
+
+        assertEquals(readable, RotationPolicy.bestOf(listOf(nearlyUnreadable, readable)))
+    }
+
+    @Test
+    fun aShortUprightReadingLosesToAnyReadableAngle() {
+        // Under the trusted minimum the upright pass is not worth keeping on its own.
+        val junk = RotationPolicy.Candidate("| . ok", rotation = 0)
+        val readable = RotationPolicy.Candidate("Invoice", rotation = 270)
+
+        assertEquals(readable, RotationPolicy.bestOf(listOf(junk, readable)))
+    }
+
+    @Test
+    fun aBlankUprightReadingLetsTheTiltedOneWin() {
+        val blank = RotationPolicy.Candidate("  \n ", rotation = 0)
+        val readable = RotationPolicy.Candidate("Purchase order", rotation = 90)
+
+        assertEquals(readable, RotationPolicy.bestOf(listOf(blank, readable)))
+    }
+
+    @Test
     fun theChosenReadingKeepsItsRotation() {
         val best = RotationPolicy.bestOf(listOf(sideways, RotationPolicy.Candidate("readable", 270)))
 

@@ -196,6 +196,25 @@ hash matched.
 `isConfident`/`FALLBACK_ROTATIONS`/`CONFIDENT_MIN_RATIO`, re-downloaded hash matched, notes
 updated to describe the fast path.
 
+### 2026-12-01 — fewer wrong readings: rotation stability and junk-line removal
+
+Two ways the saved text was weaker than it could be, both fixed in pure Kotlin with tests:
+
+- `RotationPolicy.bestOf` used to take the highest character score outright, so a tilted pass
+  that happened to read two extra characters replaced a perfectly good upright reading with a
+  misread. It now keeps the upright candidate unless another angle finds at least
+  `ROTATION_IMPROVEMENT_CHARS` (8) more readable characters **and** `ROTATION_IMPROVEMENT_RATIO`
+  (1.2x) more; when the upright pass is below `CONFIDENT_MIN_CHARACTERS` it is not trusted, so
+  any better angle still wins. Ties and blank readings behave as before.
+- `LayoutFormatter.toRows` now drops lines that hold no letter or digit at all, so the `| |` a
+table gutter leaves behind, a lone `—·` or a page rule no longer becomes a saved line. Digits
+and Devanagari count as text, so `१२३` and `कुल` survive.
+
+Tests: 6 new cases (`RotationPolicyTest`: small-gain kept, clear-gain switched, short upright
+loses, blank upright lets the tilt win; `LayoutFormatterTest`: punctuation-only line dropped,
+digits/Devanagari kept). `:app:testDebugUnitTest` -> **135 tests, 0 failures**. README updated;
+APK rebuilt and the `debug-2026-11-30-ondevice` asset replaced.
+
 ### 2026-12-01 — the recogniser-to-page mapping is a pure, tested function
 
 Last untested step gone: the engine's own `Text`/`elements` → `OcrPage` conversion needed ML Kit

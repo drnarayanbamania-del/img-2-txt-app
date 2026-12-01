@@ -111,6 +111,33 @@ class LayoutFormatterTest {
     }
 
     @Test
+    fun aLineWithNoLetterOrDigitIsDropped() {
+        val text = LayoutFormatter.toText(
+            listOf(
+                line("Total", top = 10),
+                line("| |", top = 10, left = 400),
+                line("— · ·", top = 50),
+                line("500", top = 90),
+            ),
+        )
+
+        assertEquals("Total\n500", text)
+    }
+
+    @Test
+    fun digitsAndDevanagariCountAsText() {
+        val text = LayoutFormatter.toText(
+            listOf(
+                line("\u0967\u0968\u0969", top = 10, left = 0),
+                line("\u0915\u0941\u0932", top = 10, left = 300),
+                line("| |", top = 10, left = 600),
+            ),
+        )
+
+        assertEquals("\u0967\u0968\u0969 | \u0915\u0941\u0932", text)
+    }
+
+    @Test
     fun rowsAreTheGroupingTheTextShows() {
         val rows = LayoutFormatter.toRows(
             listOf(
