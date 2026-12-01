@@ -112,6 +112,148 @@ class ScriptMergerTest {
     }
 
     @Test
+    fun anEnglishWordInsideAHindiLineIsKept() {
+        // The Devanagari model read only "कुल" of "Total 500 कुल"; the Latin model had the
+        // numbers and the English word but not the Hindi one.
+        val merged = ScriptMerger.merge(
+            latin = page(
+                OcrLine(
+                    text = "Total 500",
+                    top = 10,
+                    left = 0,
+                    bottom = 30,
+                    right = 800,
+                    words = listOf(
+                        OcrWord("Total", left = 0, right = 90),
+                        OcrWord("500", left = 300, right = 370),
+                    ),
+                ),
+            ),
+            devanagari = page(
+                OcrLine(
+                    text = "कुल",
+                    top = 10,
+                    left = 600,
+                    bottom = 30,
+                    right = 800,
+                    words = listOf(OcrWord("कुल", left = 600, right = 700)),
+                ),
+            ),
+        )
+
+        assertEquals("Total 500 कुल", merged)
+    }
+
+    @Test
+    fun aWordTheHindiLineAlreadyCoversIsNotAddedTwice() {
+        val latin = OcrPage(
+            listOf(
+                OcrLine(
+                    text = "500",
+                    top = 10,
+                    bottom = 30,
+                    right = 400,
+                    words = listOf(OcrWord("500", left = 300, right = 370)),
+                ),
+            ),
+        )
+        val devanagari = OcrPage(
+            listOf(
+                OcrLine(
+                    text = "कुल 500",
+                    top = 10,
+                    bottom = 30,
+                    right = 400,
+                    words = listOf(
+                        OcrWord("कुल", left = 0, right = 100),
+                        OcrWord("500", left = 300, right = 370),
+                    ),
+                ),
+            ),
+        )
+
+        assertEquals("कुल 500", ScriptMerger.merge(latin, devanagari))
+    }
+
+    @Test
+    fun anInsertedWordKeepsTheLeftToRightOrder() {
+        val latin = OcrPage(
+            listOf(
+                OcrLine(
+                    text = "500",
+                    top = 10,
+                    bottom = 30,
+                    right = 800,
+                    words = listOf(OcrWord("500", left = 300, right = 370)),
+                ),
+            ),
+        )
+        val devanagari = OcrPage(
+            listOf(
+                OcrLine(
+                    text = "कुल रुपये",
+                    top = 10,
+                    bottom = 30,
+                    right = 800,
+                    words = listOf(
+                        OcrWord("कुल", left = 0, right = 100),
+                        OcrWord("रुपये", left = 600, right = 750),
+                    ),
+                ),
+            ),
+        )
+
+        assertEquals("कुल 500 रुपये", ScriptMerger.merge(latin, devanagari))
+    }
+
+    @Test
+    fun aHindiWordReadAsLatinJunkIsNotDuplicated() {
+        val latin = OcrPage(
+            listOf(
+                OcrLine(
+                    text = "qRr",
+                    top = 10,
+                    bottom = 30,
+                    right = 120,
+                    words = listOf(OcrWord("qRr", left = 10, right = 110)),
+                ),
+            ),
+        )
+        val devanagari = OcrPage(
+            listOf(
+                OcrLine(
+                    text = "काम",
+                    top = 10,
+                    bottom = 30,
+                    right = 120,
+                    words = listOf(OcrWord("काम", left = 10, right = 110)),
+                ),
+            ),
+        )
+
+        assertEquals("काम", ScriptMerger.merge(latin, devanagari))
+    }
+
+    @Test
+    fun aLineWithoutWordBoxesIsLeftAsItIs() {
+        val latin = line("Extra words", top = 10, left = 0)
+        val devanagari = line("\u0915\u0941\u0932", top = 10, left = 0)
+
+        assertEquals(devanagari, ScriptMerger.fillGaps(latin, devanagari))
+        assertEquals(devanagari, ScriptMerger.fillGaps(devanagari, devanagari))
+    }
+
+    @Test
+    fun brokenMatrasAreRepairedOnTheWayOut() {
+        val merged = ScriptMerger.merge(
+            latin = page(),
+            devanagari = page(line("\u0915 \u093e \u092e", top = 10)),
+        )
+
+        assertEquals("\u0915\u093e \u092e", merged)
+    }
+
+    @Test
     fun anEmptyPageMergesToAnEmptyString() {
         assertEquals("", ScriptMerger.merge(latin = page(), devanagari = page()))
     }

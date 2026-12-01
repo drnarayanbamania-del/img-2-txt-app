@@ -6,8 +6,12 @@ package com.handwritingtotext.aitricker.core.ocr
  *
  * This is the rule the released app used (`j3/j`): take the Devanagari lines that really
  * contain Devanagari, take the Latin lines that contain none, put them back in reading order,
- * and only accept the merge when it is not much shorter than the best single result. Pure
- * Kotlin, so all of it is unit-testable without ML Kit.
+ * and only accept the merge when it is not much shorter than the best single result.
+ *
+ * On top of that, an English word inside a Hindi line is not lost any more: the Latin
+ * reading's words are folded into the matching Devanagari line wherever it left a gap, so
+ * "कुल 500 rupees" keeps whichever half only one model could read. Pure Kotlin, so all of it
+ * is unit-testable without ML Kit.
  */
 object ScriptMerger {
 
@@ -49,33 +53,81 @@ object ScriptMerger {
         val latinText = latinLines.joinToString("\n") { it.text }
         val devanagariText = devanagariLines.joinToString("\n") { it.text }
 
-        if (devanagariLines.isEmpty()) return latinLines
-        if (latinLines.isEmpty()) return devanagariLines
+        if (devanagariLines.isEmpty()) return tidy(latinLines)
+        if (latinLines.isEmpty()) return tidy(devanagariLines)
 
         val devanagariOnly = devanagariLines.filter { hasDevanagari(it.text) }
-        if (devanagariOnly.isEmpty()) return pickLonger(latinLines, devanagariLines, latinText, devanagariText)
+        if (devanagariOnly.isEmpty()) {
+            return tidy(pickLonger(latinLines, devanagariLines, latinText, devanagariText))
+        }
 
         // A Devanagari-capable recogniser also returns the Latin lines, so drop the Latin
-        // copies instead of printing those lines twice.
+        // copies instead of printing those lines twice. Before dropping one, its English
+        // words are folded into the Hindi line it belongs to, because a line that is mostly
+        // Hindi often comes back from the Devanagari model with its English half missing.
+        val filled = devanagariOnly.map { line ->
+            latinLines
+                .filter { overlaps(it, line) }
+                .fold(line) { mergedLine, latinLine -> fillGaps(latinLine, mergedLine) }
+        }
         val latinOnly = latinLines.filter { line ->
             !hasDevanagari(line.text) && devanagariOnly.none { overlaps(line, it) }
         }
 
-        val merged = (devanagariOnly + latinOnly)
+        val merged = (filled + latinOnly)
             .sortedWith(compareBy({ it.top }, { it.left }))
 
-        if (merged.isEmpty()) return pickLonger(latinLines, devanagariLines, latinText, devanagariText)
+        if (merged.isEmpty()) return tidy(pickLonger(latinLines, devanagariLines, latinText, devanagariText))
 
         val mergedText = merged.joinToString("\n") { it.text }
 
         // Same guard as the released app: a merge that kept less than half of the longer
         // single result means the two recognisers disagreed about the page.
         return if (mergedText.length * 2 >= maxOf(latinText.length, devanagariText.length)) {
-            merged
+            tidy(merged)
         } else {
-            pickLonger(latinLines, devanagariLines, latinText, devanagariText)
+            tidy(pickLonger(latinLines, devanagariLines, latinText, devanagariText))
         }
     }
+
+    /**
+     * Adds the Latin words that sit where the Hindi line has nothing, keeping the line's own
+     * words and their order. A word the Hindi line already covers is skipped, so a page that
+     * both models read fully is not printed twice.
+     */
+    fun fillGaps(latinLine: OcrLine, devanagariLine: OcrLine): OcrLine {
+        if (devanagariLine.words.isEmpty() || latinLine.words.isEmpty()) return devanagariLine
+
+        val words = devanagariLine.words.toMutableList()
+        for (word in latinLine.words) {
+            if (word.text.isBlank() || hasDevanagari(word.text)) continue
+            if (words.any { it.text.isNotBlank() && covers(it, word) }) continue
+            words += word
+        }
+        if (words.size == devanagariLine.words.size) return devanagariLine
+
+        val ordered = words.sortedWith(compareBy({ it.left }, { it.right }))
+        return devanagariLine.copy(
+            text = ordered.joinToString(" ") { it.text.trim() },
+            words = ordered,
+        )
+    }
+
+    /** True when the two words occupy the same stretch of the line. */
+    private fun covers(existing: OcrWord, other: OcrWord): Boolean {
+        val width = existing.right - existing.left
+        val otherWidth = other.right - other.left
+        if (width <= 0 || otherWidth <= 0) return existing.text == other.text
+        val overlap = minOf(existing.right, other.right) - maxOf(existing.left, other.left)
+        return overlap > 0 && overlap >= 0.3f * minOf(width, otherWidth)
+    }
+
+    /** Puts the matras back on their consonants, line by line. */
+    private fun tidy(lines: List<OcrLine>): List<OcrLine> =
+        lines.map { line ->
+            val fixed = DevanagariText.normalize(line.text)
+            if (fixed == line.text) line else line.copy(text = fixed)
+        }
 
     private fun pickLonger(
         latinLines: List<OcrLine>,

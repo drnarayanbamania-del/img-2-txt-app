@@ -196,6 +196,35 @@ hash matched.
 `isConfident`/`FALLBACK_ROTATIONS`/`CONFIDENT_MIN_RATIO`, re-downloaded hash matched, notes
 updated to describe the fast path.
 
+### 2026-11-30 — mixed-line OCR: word-level fill and Devanagari repair
+
+Two accuracy gaps in the on-device path, both pure Kotlin and unit-tested:
+
+- `ScriptMerger.fillGaps(latinLine, devanagariLine)`: a mostly-Hindi line comes back from the
+  Devanagari model with its English words missing (or as junk), and the old line-level merge
+  then threw the Latin line away because its box overlapped. Now `OcrLine` carries
+  `words: List<OcrWord>` (from ML Kit's `line.elements`, left/right boxes) and the Latin
+  words are folded into the Hindi line in x order where it has a gap; a word the Hindi line
+  already covers (30% box overlap of the shorter word) is skipped, so a fully-read line is
+  not duplicated, and a Hindi word the Latin model read as Latin junk is not added back.
+- `DevanagariText.normalize`: a matra/virama/nukta the recogniser split off its consonant
+  (`क ा म`, `नमस ् ते`) is joined back, whitespace runs collapse, line breaks stay single.
+  It deliberately does **not** join two separate letters (`का म` stays as recognised) — the
+  recogniser's own word boundaries are not second-guessed. Applied to every line on the way
+  out of `ScriptMerger.mergeLines`, so `|` layout keeps the repaired text.
+- `MlKitOcrEngine.toPage` fills `words` from `line.elements`; nothing else in the engine
+  changed.
+
+Verified: `:app:testDebugUnitTest` → **111 tests, 0 failures** (new: 6 merge/fill cases and
+9 `DevanagariTextTest` cases; two first-run failures were wrong expectations in the tests —
+matra joining does not merge two letters, and a merge that keeps less than half the longer
+single result still falls back, as the released app's guard demands). APK rebuilt
+(46,519,518 B, sha256 `be932ddbc2a80b02dd30836e02c9f93f8b7a88ed6ae3af0808265d9193c53cdd`) and
+the `debug-2026-11-30-ondevice` asset replaced again; the GitHub API digest matches, while a
+plain download URL briefly served the previous bytes from an edge cache — append a query
+string when checking a just-replaced asset. Not verifiable here: whether real mixed pages
+now keep their English words (no device, no photos).
+
 ### 2026-11-30 — OCR moved on device (backend and apiBaseUrl removed)
 
 Scanning no longer calls a server. `core/ocr/` holds the pipeline:

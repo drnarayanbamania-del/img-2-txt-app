@@ -106,6 +106,15 @@ class MlKitOcrEngine : OcrEngine {
                         left = box?.left ?: 0,
                         bottom = box?.bottom ?: 0,
                         right = box?.right ?: 0,
+                        // Word boxes let a mostly-Hindi line be completed with the English
+                        // words only the Latin model could read.
+                        words = line.elements.map { element ->
+                            OcrWord(
+                                text = element.text,
+                                left = element.boundingBox?.left ?: 0,
+                                right = element.boundingBox?.right ?: 0,
+                            )
+                        },
                     )
                 }
             },

@@ -23,6 +23,13 @@ Implemented, matching the released app's data model:
   results (Devanagari lines from one, Latin from the other, with the released app's
   `merged * 2 >= max(...)` guard), then save the scan with word and character counts and its
   language hint (`hi` when the page has Devanagari, else `en`);
+- mixed lines keep both halves: when a mostly-Hindi line comes back from the Devanagari
+  model with its English words missing, the Latin model's words are folded into the gaps of
+  that line by their boxes (`ScriptMerger.fillGaps`), so "Total 500 कुल" survives instead of
+  losing one side; words the Hindi line already covers are not added twice;
+- Devanagari output is repaired: a matra or virama that the model split off its consonant
+  ("क ा म") is put back (`DevanagariText`), spaces are collapsed, and nothing else in the
+  text is rewritten;
 - a photo taken at any angle still works, without slowing every page: the page is read
   upright first and kept when that reading is confident (enough letters/marks, mostly text);
   only a weak upright reading tries 90°, 180° and 270°, and the best of those wins
@@ -76,10 +83,11 @@ Gradle 8.9 — the minimum for AGP 8.7.3. On Windows use `gradlew.bat assembleDe
 
 ## Tests
 
-`./gradlew testDebugUnitTest` runs 96 unit tests. The OCR engine itself is behind
+`./gradlew testDebugUnitTest` runs 111 unit tests. The OCR engine itself is behind
 `OcrEngine`, so everything above it (repositories, batch) is tested with fakes; the merge
-rule, the row/column layout and the rotation choice have their own pure JVM tests in
-`ScriptMergerTest`, `LayoutFormatterTest` and `RotationPolicyTest`.
+rule, the word-level gap filling, the Devanagari repair, the row/column layout and the
+rotation choice have their own pure JVM tests in `ScriptMergerTest`, `DevanagariTextTest`,
+`LayoutFormatterTest` and `RotationPolicyTest`.
 
 ## Publishing a scanning build (GitHub Actions)
 
