@@ -83,7 +83,7 @@ Gradle 8.9 — the minimum for AGP 8.7.3. On Windows use `gradlew.bat assembleDe
 
 ## Tests
 
-`./gradlew testDebugUnitTest` runs 111 unit tests. The OCR engine itself is behind
+`./gradlew testDebugUnitTest` runs 112 unit tests. The OCR engine itself is behind
 `OcrEngine`, so everything above it (repositories, batch) is tested with fakes; the merge
 rule, the word-level gap filling, the Devanagari repair, the row/column layout and the
 rotation choice have their own pure JVM tests in `ScriptMergerTest`, `DevanagariTextTest`,

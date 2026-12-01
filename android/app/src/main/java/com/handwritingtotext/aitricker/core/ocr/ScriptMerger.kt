@@ -101,6 +101,9 @@ object ScriptMerger {
         val words = devanagariLine.words.toMutableList()
         for (word in latinLine.words) {
             if (word.text.isBlank() || hasDevanagari(word.text)) continue
+            // A word without a box cannot be placed: ML Kit reports left/right as 0 when it
+            // has no geometry, and sorting that would push it to the start of the line.
+            if (!hasBox(word)) continue
             if (words.any { it.text.isNotBlank() && covers(it, word) }) continue
             words += word
         }
@@ -112,6 +115,9 @@ object ScriptMerger {
             words = ordered,
         )
     }
+
+    /** False when ML Kit gave no geometry for the element (left and right both 0). */
+    private fun hasBox(word: OcrWord): Boolean = word.right > word.left
 
     /** True when the two words occupy the same stretch of the line. */
     private fun covers(existing: OcrWord, other: OcrWord): Boolean {

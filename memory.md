@@ -212,18 +212,24 @@ Two accuracy gaps in the on-device path, both pure Kotlin and unit-tested:
   It deliberately does **not** join two separate letters (`का म` stays as recognised) — the
   recogniser's own word boundaries are not second-guessed. Applied to every line on the way
   out of `ScriptMerger.mergeLines`, so `|` layout keeps the repaired text.
+- `ScriptMerger.fillGaps` skips a Latin word whose element has no bounding box
+  (`right <= left`, which is how ML Kit reports left/right 0). Such a word cannot be placed,
+  and sorting it by `left` used to put it at the start of the line — `Stray Total 500 कुल`
+  instead of `Total 500 कुल`.
 - `MlKitOcrEngine.toPage` fills `words` from `line.elements`; nothing else in the engine
   changed.
 
-Verified: `:app:testDebugUnitTest` → **111 tests, 0 failures** (new: 6 merge/fill cases and
+Verified: `:app:testDebugUnitTest` → **112 tests, 0 failures** (new: 7 merge/fill cases and
 9 `DevanagariTextTest` cases; two first-run failures were wrong expectations in the tests —
 matra joining does not merge two letters, and a merge that keeps less than half the longer
-single result still falls back, as the released app's guard demands). APK rebuilt
-(46,519,518 B, sha256 `be932ddbc2a80b02dd30836e02c9f93f8b7a88ed6ae3af0808265d9193c53cdd`) and
-the `debug-2026-11-30-ondevice` asset replaced again; the GitHub API digest matches, while a
-plain download URL briefly served the previous bytes from an edge cache — append a query
-string when checking a just-replaced asset. Not verifiable here: whether real mixed pages
-now keep their English words (no device, no photos).
+single result still falls back, as the released app's guard demands). The box-less-word case
+fails without the skip, so it guards the fix rather than describing existing behaviour. APK
+rebuilt (46,519,518 B, sha256
+`11445e022060764fd90fd54ec1ee93aef21a98d6b9c0f9c76cb93f550896b3b2`, replacing
+`be932ddb…`) and the `debug-2026-11-30-ondevice` asset replaced again; the re-download
+matched. A plain GitHub download URL can briefly serve the previous bytes from an edge cache
+— append a query string when checking a just-replaced asset. Not verifiable here: whether
+real mixed pages now keep their English words (no device, no photos).
 
 ### 2026-11-30 — OCR moved on device (backend and apiBaseUrl removed)
 

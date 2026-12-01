@@ -235,6 +235,40 @@ class ScriptMergerTest {
     }
 
     @Test
+    fun aWordWithoutABoxIsNotPushedToTheStartOfTheLine() {
+        // The Latin model returned one element with no bounding box. It has no place in the
+        // line, so it is dropped instead of sorting to the front and breaking the order.
+        val merged = ScriptMerger.merge(
+            latin = page(
+                OcrLine(
+                    text = "Stray Total 500",
+                    top = 10,
+                    left = 0,
+                    bottom = 30,
+                    right = 800,
+                    words = listOf(
+                        OcrWord("Stray", left = 0, right = 0),
+                        OcrWord("Total", left = 0, right = 90),
+                        OcrWord("500", left = 300, right = 370),
+                    ),
+                ),
+            ),
+            devanagari = page(
+                OcrLine(
+                    text = "\u0915\u0941\u0932",
+                    top = 10,
+                    left = 600,
+                    bottom = 30,
+                    right = 800,
+                    words = listOf(OcrWord("\u0915\u0941\u0932", left = 600, right = 700)),
+                ),
+            ),
+        )
+
+        assertEquals("Total 500 \u0915\u0941\u0932", merged)
+    }
+
+    @Test
     fun aLineWithoutWordBoxesIsLeftAsItIs() {
         val latin = line("Extra words", top = 10, left = 0)
         val devanagari = line("\u0915\u0941\u0932", top = 10, left = 0)
