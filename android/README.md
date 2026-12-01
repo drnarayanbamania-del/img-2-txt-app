@@ -153,8 +153,12 @@ into those plain types.
 | `abiFilter` | `arm64-v8a` (small download) or `universal` |
 | `tag` | release to attach to, default `debug-latest`, created when missing |
 | `prerelease` | mark that release as a pre-release |
+| `proUpiId` | UPI ID compiled into `BuildConfig.PRO_UPI_ID`; the default placeholder hides the Pro pay buttons |
+| `proPriceInr` | Pro price in rupees (e.g. `149`, `99.50`) compiled into `BuildConfig.PRO_PRICE_INR`, default `149` |
 
-It runs the unit tests, builds `assembleDebug [-PabiFilter=…]`, uploads
+It checks the Pro inputs (a price that cannot go into a UPI link fails before the build, and
+the job summary says whether the APK will show a pay button), runs the unit tests with the
+same `-PproUpiId`/`-PproPriceInr`, builds `assembleDebug [-PabiFilter=…]`, uploads
 `handwriting-to-text-0.1.0-debug[-<abi>].apk` with `--clobber`, and prints the download URL
 and SHA-256 (also in the job summary). Scanning works in any build, because the models ship
 inside the APK.

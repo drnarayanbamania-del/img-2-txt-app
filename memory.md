@@ -76,6 +76,24 @@ The shipped OCR is ML Kit text recognition plus Gemini calls straight from the a
 
 ## Change log
 
+### 2026-12-01 — release workflow takes the Pro UPI ID and price
+
+`.github/workflows/release.yml` gained two dispatch inputs so a configured APK can be built in
+Actions, not just locally:
+
+- `proUpiId` (default `SET-YOUR-UPI-ID@bank`) and `proPriceInr` (default `149`), both `type:
+  string`, exported as `PRO_UPI_ID` / `PRO_PRICE_INR` job env.
+- A "Check the Pro inputs" step rejects a blank ID and any price that is not `^[1-9][0-9]*(\.[0-9]{1,2})?$`
+  (so `0` and `12.345` fail), and writes the Pro card's state (placeholder = pay buttons hidden,
+  or the ID + price) to the job summary before the long build starts.
+- Both the unit-test step and `assembleDebug` pass `-PproUpiId="$PRO_UPI_ID"
+  -PproPriceInr="$PRO_PRICE_INR"`, so the tests run against the values that are compiled in.
+
+Verified: `bun out/apk/check-workflows.mjs` — both workflows parse, both now list the new
+inputs (`release.yml`: `abiFilter, tag, prerelease, proUpiId, proPriceInr`) and every `run:`
+block passes `bash -n`. Not verified: an actual Actions run (no runner here), so the workflow's
+runtime behaviour and the release upload are still unexercised.
+
 ### 2026-12-01 — Pro UPI ID and price come from the build
 
 The Pro card never showed a pay button because the UPI ID was the placeholder compiled into

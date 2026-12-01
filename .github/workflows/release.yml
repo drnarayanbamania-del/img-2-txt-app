@@ -24,6 +24,18 @@ on:
         required: true
         default: true
         type: boolean
+      # Compiled into BuildConfig.PRO_UPI_ID / PRO_PRICE_INR, which is what the Pro card
+      # shows and what its upi://pay link carries. The defaults keep the pay buttons hidden.
+      proUpiId:
+        description: 'UPI ID for Pro payments (the default placeholder hides the pay buttons)'
+        required: false
+        default: 'SET-YOUR-UPI-ID@bank'
+        type: string
+      proPriceInr:
+        description: 'Pro price in rupees, e.g. 149 or 99.50'
+        required: false
+        default: '149'
+        type: string
 
 concurrency:
   group: android-release
@@ -43,6 +55,8 @@ jobs:
     env:
       ABI_FILTER: ${{ inputs.abiFilter }}
       TAG: ${{ inputs.tag }}
+      PRO_UPI_ID: ${{ inputs.proUpiId }}
+      PRO_PRICE_INR: ${{ inputs.proPriceInr }}
 
     steps:
       - name: Checkout
@@ -83,12 +97,35 @@ jobs:
           path: ~/.android/debug.keystore
           key: android-debug-keystore-v1
 
+      # Fail before the long build when the price cannot go into a UPI link, and say plainly
+      # whether this APK will show a pay button or only the admin PIN.
+      - name: Check the Pro inputs
+        run: |
+          if [ -z "$PRO_UPI_ID" ]; then
+            echo "proUpiId is empty; the APK would hide the pay buttons." >&2
+            exit 1
+          fi
+          if ! printf '%s' "$PRO_PRICE_INR" | grep -Eq '^[1-9][0-9]*(\.[0-9]{1,2})?$'; then
+            echo "proPriceInr must be rupees with up to two decimals, got '$PRO_PRICE_INR'." >&2
+            exit 1
+          fi
+          {
+            echo "### Pro card"
+            if [ "$PRO_UPI_ID" = "SET-YOUR-UPI-ID@bank" ]; then
+              echo 'Placeholder UPI ID - the APK hides the pay buttons; only the admin PIN unlocks Pro.'
+            else
+              echo "UPI ID \`$PRO_UPI_ID\`, price Rs $PRO_PRICE_INR."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Unit tests
-        run: ./gradlew --no-daemon --console=plain testDebugUnitTest
+        run: >-
+          ./gradlew --no-daemon --console=plain testDebugUnitTest
+          -PproUpiId="$PRO_UPI_ID" -PproPriceInr="$PRO_PRICE_INR"
 
       - name: Assemble debug APK
         run: |
-          args=()
+          args=(-PproUpiId="$PRO_UPI_ID" -PproPriceInr="$PRO_PRICE_INR")
           if [ "$ABI_FILTER" != "universal" ]; then
             args+=(-PabiFilter="$ABI_FILTER")
           fi
