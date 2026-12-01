@@ -509,6 +509,29 @@ export JAVA_HOME="$(cygpath -w "$PWD/../out/tools/jdk-21.0.5+11")"
 - Gemini path (`j3/f`, `j3/g`) sends the prompt in `j3/f` (line breaks, `" | "` rows) and uses `OcrPayload.text` verbatim (only `title` is derived, edges trimmed) — no newline flattening there.
 - Conclusion: the layout gap is in the on-device path, not in the Gemini reply parsing.
 
+### 2026-12-01 — the pin-141279 builds are signed and installable
+
+The two `out/*-pin141279-unsigned.apk` files were signed with a new local key, since the
+v0.1.0 release keystore is not in the repo. Keystore `out/signing/ondevice.jks` (alias
+`ondevice`, cert `1c195ad1…babed0f6`, RSA 2048, valid 10 000 days), re-sign steps in
+`out/signing/NOTES.txt`; `out/` is gitignored, so neither is committed. Signed with
+build-tools 34 `apksigner` (v2 + v3; v1 is off because minSdk 24 never needs it, and the
+stale `META-INF/HANDWRIT.SF`/`.RSA` were dropped).
+
+Produced `out/handwriting-ocr-0.1.0-mlkit-arm64-v8a-pin141279.apk`
+(sha256 `ec06b26d7d2842c986a6f5f5fdf1fce1ba5b0ca82db7564b34fc04da794daa9a`) and
+`out/handwriting-ocr-0.1.0-mlkit-universal-pin141279.apk` (sha256
+`64cad016f5923e52e742a3d1ab69b11503eb9831f9c4dac618cef6b943e3e66b`). Checks:
+`apksigner verify --verbose --print-certs` → v2 and v3 true, one signer with the new cert,
+no scheme errors; `unzip -t` clean; `zipalign -c -p 4` and `-P 16 4` both pass (native libs
+were already 4096-aligned by the patcher); PIN `141279` appears exactly once in `classes.dex`
+and `246810` zero times in both builds. Nothing else in the APK changed.
+
+Consequence to tell the user: the signature differs from the release key, so the old
+`com.handwritingocr` install must be uninstalled before installing this one — its local scans
+and settings go with it. No device was attached (`adb devices` empty), so installation and
+the admin PIN were not exercised on a phone.
+
 ### 2026-11-30 — `scripts/patch-admin-pin.mjs` and unsigned `141279` builds
 
 - `bun scripts/patch-admin-pin.mjs <apk> --to 141279 [--from 246810] [--out path]` replaces the 6-digit PIN in `classes.dex` (byte 4471038 in both release builds, single occurrence), recomputes the dex SHA-1 (offset 12, over bytes 32..end) and adler32 (offset 8, over bytes 12..end), and repacks the ZIP: every other entry's compressed bytes, CRC, name, time and attributes are copied verbatim, stored entries are aligned to 4 bytes (`.so` to 4096), and the data-descriptor flag is cleared.
