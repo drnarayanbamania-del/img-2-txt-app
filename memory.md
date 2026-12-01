@@ -196,6 +196,20 @@ hash matched.
 `isConfident`/`FALLBACK_ROTATIONS`/`CONFIDENT_MIN_RATIO`, re-downloaded hash matched, notes
 updated to describe the fast path.
 
+### 2026-11-30 — pipeline test for the saved text (no production change)
+
+`ScriptMerger`/`DevanagariText` were tested on their own and the repositories with a fake that
+returned a finished string, so nothing checked the text that actually reaches the database.
+`test/.../data/repository/MergingOcrEngine.kt` is an `OcrEngine` queued with `(latin, deva)`
+`OcrPage`s (lines **and** words with boxes) and composing them with the real
+`ScriptMerger.merge`; `MergedScanPipelineTest` (Robolectric, in-memory Room) then asserts on
+what `ScanRepository.recognize` and `BatchRepository.scanBatch` store: `Total 500 कुल` (Latin
+words folded into a letter-split Hindi line) plus a Latin-only row below it, title/counts
+built from that text, `hi` language hint and per-page `hi` detection, a split Hindi word saved
+rejoined (`न म स ् त े` → `नमस्ते`), real words left alone (`हम ने कहा`), and both pages of a
+batch keeping their own text/order/language. `:app:testDebugUnitTest` → **121 tests, 0
+failures**. Test-only change, so the published APK still matches the source.
+
 ### 2026-11-30 — mixed-line OCR: word-level fill and Devanagari repair
 
 Two accuracy gaps in the on-device path, both pure Kotlin and unit-tested:

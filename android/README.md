@@ -85,11 +85,17 @@ Gradle 8.9 — the minimum for AGP 8.7.3. On Windows use `gradlew.bat assembleDe
 
 ## Tests
 
-`./gradlew testDebugUnitTest` runs 116 unit tests. The OCR engine itself is behind
+`./gradlew testDebugUnitTest` runs 121 unit tests. The OCR engine itself is behind
 `OcrEngine`, so everything above it (repositories, batch) is tested with fakes; the merge
 rule, the word-level gap filling, the Devanagari repair, the row/column layout and the
 rotation choice have their own pure JVM tests in `ScriptMergerTest`, `DevanagariTextTest`,
 `LayoutFormatterTest` and `RotationPolicyTest`.
+
+`MergedScanPipelineTest` closes the gap between those pieces and the database: its reader
+(`MergingOcrEngine`) is handed a page as ML Kit describes it — lines and words with boxes,
+Hindi and English mixed — and composes it with the real merge, so the assertions are on the
+text `ScanRepository` and `BatchRepository` actually save, together with the stored title,
+counts, language hint and per-page detection.
 
 ## Publishing a scanning build (GitHub Actions)
 
