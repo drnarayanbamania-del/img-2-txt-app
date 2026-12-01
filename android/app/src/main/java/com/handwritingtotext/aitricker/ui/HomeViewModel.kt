@@ -4,6 +4,10 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.handwritingtotext.aitricker.core.document.PdfExporter
+import com.handwritingtotext.aitricker.core.entitlement.Plan
+import com.handwritingtotext.aitricker.core.entitlement.ProPolicy
+import com.handwritingtotext.aitricker.core.entitlement.ProPurchaseRepository
+import com.handwritingtotext.aitricker.core.entitlement.UnlockResult
 import com.handwritingtotext.aitricker.core.translate.TranslationLanguages
 import com.handwritingtotext.aitricker.data.db.FolderSummary
 import com.handwritingtotext.aitricker.data.db.ScanEntity
@@ -43,6 +47,12 @@ data class HomeUiState(
     val isTranslating: Boolean = false,
     /** Set once a PDF or backup is ready; the screen shares it and clears it again. */
     val exported: File? = null,
+    /** Free or Pro on this phone; the batch limit and folder PDF follow it. */
+    val plan: Plan = Plan.FREE,
+    /** Shown as "payment reported on …" until the admin PIN unlocks Pro. */
+    val paymentReportedAt: Long? = null,
+    val isProSheetOpen: Boolean = false,
+    val unlockError: String? = null,
     val message: String? = null,
     val error: String? = null,
 )
@@ -53,6 +63,7 @@ class HomeViewModel(
     private val batches: BatchRepository,
     private val backups: BackupRepository,
     private val translator: TranslateRepository,
+    private val pro: ProPurchaseRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeUiState())
@@ -62,6 +73,14 @@ class HomeViewModel(
     private var detectJob: Job? = null
 
     init {
+        viewModelScope.launch {
+            // A StateFlow emits its current value first, so the stored plan lands immediately.
+            pro.state.collect { proState ->
+                _state.update {
+                    it.copy(plan = proState.plan, paymentReportedAt = proState.paymentReportedAt)
+                }
+            }
+        }
         viewModelScope.launch {
             scans.observeScans().collect { list -> _state.update { it.copy(scans = list) } }
         }
@@ -94,13 +113,20 @@ class HomeViewModel(
         }
     }
 
-    fun scanBatch(pages: List<Uri>) = busy("Reading ${pages.size} pages") {
-        val result = batches.scanBatch(pages)
-        val note = buildString {
-            append("${result.savedPages} page(s) saved to ${result.folderName}")
-            if (result.failedPages > 0) append(", ${result.failedPages} page(s) unreadable")
+    fun scanBatch(pages: List<Uri>) {
+        val plan = _state.value.plan
+        if (!ProPolicy.canScanBatch(plan, pages.size)) {
+            _state.update { it.copy(error = ProPolicy.batchLimitMessage(plan, pages.size)) }
+            return
         }
-        _state.update { it.copy(message = note) }
+        busy("Reading ${pages.size} pages") {
+            val result = batches.scanBatch(pages)
+            val note = buildString {
+                append("${result.savedPages} page(s) saved to ${result.folderName}")
+                if (result.failedPages > 0) append(", ${result.failedPages} page(s) unreadable")
+            }
+            _state.update { it.copy(message = note) }
+        }
     }
 
     /**
@@ -213,16 +239,22 @@ class HomeViewModel(
         _state.update { it.copy(exported = file) }
     }
 
-    fun exportFolderPdf(folderId: Long) = busy("Building the PDF") {
-        val folder = folders.findById(folderId) ?: throw OcrException("That folder was deleted.")
-        val pages = scans.scansInFolder(folderId)
-        if (pages.isEmpty()) throw OcrException("That folder has no pages.")
-        val file = PdfExporter.export(
-            context = context(),
-            pages = pages.map { PdfExporter.Page(title = it.title, body = it.extractedText) },
-            fileName = "folder-$folderId.pdf",
-        )
-        _state.update { it.copy(exported = file, message = "${folder.name}: ${pages.size} page(s).") }
+    fun exportFolderPdf(folderId: Long) {
+        if (!ProPolicy.canExportFolderPdf(_state.value.plan)) {
+            _state.update { it.copy(error = ProPolicy.folderPdfMessage(), isProSheetOpen = true) }
+            return
+        }
+        busy("Building the PDF") {
+            val folder = folders.findById(folderId) ?: throw OcrException("That folder was deleted.")
+            val pages = scans.scansInFolder(folderId)
+            if (pages.isEmpty()) throw OcrException("That folder has no pages.")
+            val file = PdfExporter.export(
+                context = context(),
+                pages = pages.map { PdfExporter.Page(title = it.title, body = it.extractedText) },
+                fileName = "folder-$folderId.pdf",
+            )
+            _state.update { it.copy(exported = file, message = "${folder.name}: ${pages.size} page(s).") }
+        }
     }
 
     fun deleteScan(id: Long) = busy("Moving to trash") { scans.softDelete(id) }
@@ -251,6 +283,51 @@ class HomeViewModel(
                     if (result.skipped > 0) ", skipped ${result.skipped} already present" else "",
             )
         }
+    }
+
+    fun openProSheet() = _state.update { it.copy(isProSheetOpen = true, unlockError = null) }
+
+    fun closeProSheet() = _state.update { it.copy(isProSheetOpen = false, unlockError = null) }
+
+    /** "I have paid": keeps the claim on this phone until the admin PIN unlocks Pro. */
+    fun reportPayment() {
+        val reported = pro.reportPayment()
+        _state.update {
+            it.copy(
+                plan = reported.plan,
+                paymentReportedAt = reported.paymentReportedAt,
+                message = "Payment reported. Enter the admin PIN to unlock Pro.",
+            )
+        }
+    }
+
+    fun unlockWithPin(pin: String) {
+        when (pro.unlockWithPin(pin)) {
+            UnlockResult.UNLOCKED -> _state.update {
+                it.copy(
+                    plan = Plan.PRO,
+                    paymentReportedAt = null,
+                    isProSheetOpen = false,
+                    unlockError = null,
+                    message = "Pro unlocked on this phone.",
+                )
+            }
+            UnlockResult.ALREADY_PRO -> _state.update {
+                it.copy(
+                    isProSheetOpen = false,
+                    unlockError = null,
+                    message = "Pro is already active on this phone.",
+                )
+            }
+            UnlockResult.WRONG_PIN -> _state.update {
+                it.copy(unlockError = "Wrong PIN. Nothing was changed.")
+            }
+        }
+    }
+
+    /** No UPI app could be opened, so the ID was copied for another phone or app. */
+    fun reportUpiUnavailable() = _state.update {
+        it.copy(message = "No UPI app was found - the UPI ID was copied instead.")
     }
 
     fun consumeExported() = _state.update { it.copy(exported = null) }

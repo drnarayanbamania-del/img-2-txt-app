@@ -42,14 +42,23 @@ Implemented, matching the released app's data model:
   itself is never rewritten;
 - camera capture (`ACTION_IMAGE_CAPTURE` through a FileProvider) and a multi-page
   picker, both feeding the same pipeline;
-- batch scan of up to 20 pages, read one page at a time on device and saved as one folder
-  in pick order, with unreadable pages reported instead of failing the batch;
+- batch scan of up to 5 pages on the free plan (20 with Pro), read one page at a time on
+  device and saved as one folder in pick order, with unreadable pages reported instead of
+  failing the batch;
 - an editor for the recognised text that saves the edit and refreshes title and counts,
   plus a **Paste text** action that opens the same editor on typed/pasted text (prefilled
   from the clipboard) so detection and translation can be tried without a photo;
   identification runs while you type (400 ms debounce), and such a draft has no scan to save;
-- copy and share of the text, plus an on-device PDF export (single scan or whole folder),
-  with no server allowance;
+- copy and share of the text, plus an on-device PDF export (a single scan for free, a whole
+  folder with Pro), with no server allowance;
+- a paid tier that works on a sideloaded APK (`core/entitlement/`): Play Billing needs a
+  Play install, so Pro is paid over UPI instead — the app shows the owner's UPI ID and opens
+  a `upi://pay` link (`UpiLink`), "I have paid" is remembered across restarts
+  (`SharedPreferencesProStore`), and the admin PIN (`ProPurchaseRepository.ADMIN_PIN`, the
+  same `141279` the distributed build uses) unlocks Pro on that phone; `ProPolicy` holds the
+  limits (free: 5 pages per batch and single-scan PDF; Pro: 20 pages and folder PDF). The
+  UPI ID and price are placeholders until the owner sets them, and the pay buttons hide while
+  the UPI ID is unset;
 - on-device translation via ML Kit (`com.google.mlkit:translate`): 25 languages in a
   picker, the language pair's model downloads once (about 30 MB, needs internet that once)
   and translates offline afterwards, with copy/share of the result;
@@ -62,8 +71,11 @@ Implemented, matching the released app's data model:
 - JSON backup and restore of every scan and folder;
 - Compose home screen: on-device note, folders, scans, trash, backup buttons.
 
-Not implemented yet: purchase verification, flip-book screens, an OCR language picker in
-the UI, folder renaming, sync/upload to another device.
+Not implemented yet: Play purchase verification (Play Billing cannot run on a sideloaded
+APK, which is why Pro is a local UPI + PIN unlock), flip-book screens, an OCR language picker
+in the UI, folder renaming, sync/upload to another device. The Pro unlock is local by design:
+the admin PIN is a shared secret in the APK, not a licence server, and no payment receipt is
+checked — the PIN is the confirmation.
 
 ## Building
 

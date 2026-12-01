@@ -1,6 +1,8 @@
 package com.handwritingtotext.aitricker
 
 import android.content.Context
+import com.handwritingtotext.aitricker.core.entitlement.ProPurchaseRepository
+import com.handwritingtotext.aitricker.core.entitlement.SharedPreferencesProStore
 import com.handwritingtotext.aitricker.core.ocr.MlKitOcrEngine
 import com.handwritingtotext.aitricker.core.translate.MlKitLanguageIdentifier
 import com.handwritingtotext.aitricker.core.translate.MlKitTranslationEngine
@@ -53,5 +55,8 @@ class AppContainer(context: Context) {
         scanDao = database.scanDao(),
         folderDao = database.folderDao(),
     )
+
+    /** Free/Pro on this phone. Local only: a sideloaded APK cannot use Play Billing. */
+    val proRepository = ProPurchaseRepository(store = SharedPreferencesProStore(context))
 
 }

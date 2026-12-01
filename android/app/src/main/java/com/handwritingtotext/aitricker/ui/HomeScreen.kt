@@ -1,5 +1,6 @@
 package com.handwritingtotext.aitricker.ui
 
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,15 +43,18 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.handwritingtotext.aitricker.R
+import com.handwritingtotext.aitricker.core.entitlement.Plan
+import com.handwritingtotext.aitricker.core.entitlement.ProPolicy
+import com.handwritingtotext.aitricker.core.entitlement.UpiLink
 import com.handwritingtotext.aitricker.core.image.CameraCapture
 import com.handwritingtotext.aitricker.core.share.Sharing
 import com.handwritingtotext.aitricker.core.translate.TranslationLanguages
 import com.handwritingtotext.aitricker.data.db.FolderSummary
 import com.handwritingtotext.aitricker.data.db.ScanEntity
-import com.handwritingtotext.aitricker.data.repository.BatchRepository
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -74,6 +80,14 @@ fun HomeScreen(
     onShareFile: (File) -> Unit,
     onConsumeExported: () -> Unit,
     onDismissError: () -> Unit,
+    onOpenPro: () -> Unit,
+    onClosePro: () -> Unit,
+    onReportPayment: () -> Unit,
+    onUnlock: (String) -> Unit,
+    onUpiUnavailable: () -> Unit,
+    proUpiId: String,
+    proUpiLink: String,
+    proUpiConfigured: Boolean,
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -84,9 +98,14 @@ fun HomeScreen(
         pendingCapture = null
         if (saved && uri != null) onCapture(uri)
     }
-    val picker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(BatchRepository.MAX_PAGES),
-    ) { picked -> if (picked.isNotEmpty()) onPickPages(picked) }
+    // The picker's page cap is fixed when its contract is created, so unlocking Pro has to
+    // build a new launcher — otherwise a fresh Pro install would stay capped at 5 pages.
+    val pickLimit = ProPolicy.batchLimit(state.plan)
+    val picker = key(pickLimit) {
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.PickMultipleVisualMedia(pickLimit),
+        ) { picked -> if (picked.isNotEmpty()) onPickPages(picked) }
+    }
     val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onRestoreBackup(uri)
     }
@@ -156,10 +175,44 @@ fun HomeScreen(
             }
 
             item {
+                PlanCard(
+                    plan = state.plan,
+                    paymentReportedAt = state.paymentReportedAt,
+                    enabled = !state.isBusy,
+                    onOpenPro = onOpenPro,
+                )
+            }
+
+            item {
                 Text(
-                    text = stringResource(R.string.hint_batch),
+                    text = stringResource(R.string.hint_batch, ProPolicy.batchLimit(state.plan)),
                     style = MaterialTheme.typography.bodySmall,
                 )
+            }
+
+            if (state.isProSheetOpen) {
+                item {
+                    ProCard(
+                        state = state,
+                        upiId = proUpiId,
+                        upiLink = proUpiLink,
+                        upiConfigured = proUpiConfigured,
+                        onClose = onClosePro,
+                        onReportPayment = onReportPayment,
+                        onUnlock = onUnlock,
+                        onCopyUpi = { clipboard.setText(AnnotatedString(proUpiId)) },
+                        onOpenUpi = {
+                            val opened = runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(proUpiLink)))
+                            }.isSuccess
+                            if (!opened) {
+                                // No UPI app: the ID still has to reach the buyer somehow.
+                                clipboard.setText(AnnotatedString(proUpiId))
+                                onUpiUnavailable()
+                            }
+                        },
+                    )
+                }
             }
 
             if (state.isBusy) {
@@ -548,6 +601,152 @@ private fun TrashRow(
                 }
                 TextButton(onClick = onDeleteForever, enabled = enabled) {
                     Text(stringResource(R.string.action_delete_forever))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanCard(
+    plan: Plan,
+    paymentReportedAt: Long?,
+    enabled: Boolean,
+    onOpenPro: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.label_plan) + ": " + stringResource(
+                        if (plan == Plan.PRO) R.string.plan_pro else R.string.plan_free,
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    text = if (paymentReportedAt != null) {
+                        stringResource(R.string.note_payment_reported, formatDate(paymentReportedAt))
+                    } else {
+                        stringResource(
+                            if (plan == Plan.PRO) R.string.note_pro_active else R.string.note_plan_free,
+                        )
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (plan == Plan.FREE) {
+                Button(onClick = onOpenPro, enabled = enabled) {
+                    Text(stringResource(R.string.action_get_pro))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProCard(
+    state: HomeUiState,
+    upiId: String,
+    upiLink: String,
+    upiConfigured: Boolean,
+    onClose: () -> Unit,
+    onReportPayment: () -> Unit,
+    onUnlock: (String) -> Unit,
+    onCopyUpi: () -> Unit,
+    onOpenUpi: () -> Unit,
+) {
+    var pin by remember { mutableStateOf("") }
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text = stringResource(R.string.label_pro), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = onClose) {
+                    Text(stringResource(R.string.action_close))
+                }
+            }
+
+            if (state.plan == Plan.PRO) {
+                Text(
+                    text = stringResource(R.string.note_pro_active),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.note_pro),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (upiConfigured) {
+                    Text(
+                        text = stringResource(R.string.note_pro_price, UpiLink.PRO_PRICE_INR),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.label_upi_id) + ": " + upiId,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onCopyUpi) {
+                            Text(stringResource(R.string.action_copy))
+                        }
+                    }
+                    OutlinedButton(onClick = onOpenUpi, enabled = !state.isBusy) {
+                        Text(stringResource(R.string.action_open_upi))
+                    }
+                } else {
+                    Text(
+                        text = stringResource(R.string.note_upi_not_set),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+
+                OutlinedButton(onClick = onReportPayment, enabled = !state.isBusy) {
+                    Text(stringResource(R.string.action_i_have_paid))
+                }
+                state.paymentReportedAt?.let { at ->
+                    Text(
+                        text = stringResource(R.string.note_payment_reported, formatDate(at)),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { typed -> pin = typed.filter(Char::isDigit).take(6) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.label_admin_pin)) },
+                    singleLine = true,
+                    isError = state.unlockError != null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                )
+                Button(
+                    onClick = { onUnlock(pin) },
+                    enabled = !state.isBusy && pin.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.action_unlock))
+                }
+                state.unlockError?.let { message ->
+                    Text(
+                        text = message,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
         }

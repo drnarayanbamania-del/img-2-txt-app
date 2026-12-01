@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
                                 batches = container.batchRepository,
                                 backups = container.backupRepository,
                                 translator = container.translateRepository,
+                                pro = container.proRepository,
                             )
                         }
                     },
@@ -56,6 +57,14 @@ class MainActivity : ComponentActivity() {
                     },
                     onConsumeExported = homeViewModel::consumeExported,
                     onDismissError = homeViewModel::dismissError,
+                    onOpenPro = homeViewModel::openProSheet,
+                    onClosePro = homeViewModel::closeProSheet,
+                    onReportPayment = homeViewModel::reportPayment,
+                    onUnlock = homeViewModel::unlockWithPin,
+                    onUpiUnavailable = homeViewModel::reportUpiUnavailable,
+                    proUpiId = container.proRepository.upiId,
+                    proUpiLink = container.proRepository.upiLink(),
+                    proUpiConfigured = container.proRepository.upiConfigured,
                 )
             }
         }

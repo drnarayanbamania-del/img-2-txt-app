@@ -76,6 +76,37 @@ The shipped OCR is ML Kit text recognition plus Gemini calls straight from the a
 
 ## Change log
 
+### 2026-12-01 — Pro unlock without Play Billing
+
+The sideloaded build could not sell anything: Play Billing 7.1.1 needs a Play install, so the
+purchase path fails for everyone who installs from the download page. `android/` now has a
+local paid tier in `core/entitlement/`:
+
+- `Plan` + `ProPolicy` (pure): free = 5 pages per batch and single-scan PDF; Pro = 20 pages
+  and folder PDF. `HomeViewModel.scanBatch` refuses an over-limit batch with the policy
+  message, `exportFolderPdf` opens the Pro card instead of exporting, and the photo picker is
+  launched with `ProPolicy.batchLimit(plan)`; the batch hint shows the current limit.
+- `ProStore` / `SharedPreferencesProStore`: two values in the app's private prefs
+  (`pro_entitlement`), so the unlocked plan and "I have paid" survive a restart.
+- `UpiLink`: builds `upi://pay?pa=…&pn=…&cu=INR&am=…&tn=…` with its own RFC 3986 encoder
+  (spaces as `%20`, Devanagari as UTF-8 bytes). `PRO_PRICE_INR` is a placeholder ₹149.
+- `ProPurchaseRepository`: `reportPayment()` (the first timestamp wins, a repeat tap does not
+  overwrite it), `unlockWithPin()` (trimmed exact match against `ADMIN_PIN = "141279"`, the
+  same PIN the distributed build reads; success clears the payment claim), `ALREADY_PRO` on a
+  second unlock, `WRONG_PIN` changes nothing. `upiConfigured` hides the pay buttons while the
+  UPI ID is still the `SET-YOUR-UPI-ID@bank` placeholder — the owner must set it.
+- UI: a plan card with "Get Pro" on the home screen, an inline Pro card (UPI ID + copy,
+  "Open UPI app" which falls back to copying the ID when no UPI app answers, "I have paid",
+  a 6-digit PIN field with a numeric keyboard, wrong-PIN error), and the batch hint follows
+  the plan.
+
+Verified: `:app:testDebugUnitTest` → **173 tests, 0 failures** (new: `ProPolicyTest` 6,
+`UpiLinkTest` 7, `ProPurchaseRepositoryTest` 13, `SharedPreferencesProStoreTest` 4).
+Not verified without a device: the Compose plan/Pro cards' rendering, that a real UPI app
+opens the link, and that the fallback copies the ID on a phone with no UPI app. Design
+limits: the admin PIN is a shared secret in the APK (not a licence server), the UPI ID and
+price are placeholders, and no payment receipt is checked — the PIN is the confirmation.
+
 ### 2026-11-30 — on-device translation (ML Kit)
 
 `com.google.mlkit:translate:17.0.3` added (minSdk 23, module is 24). Structure chosen so the
