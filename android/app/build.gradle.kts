@@ -10,6 +10,23 @@ plugins {
 val abiFilter: String? = (project.findProperty("abiFilter") as String?)
     ?.takeIf { it.isNotBlank() }
 
+// Pro unlock config. A build for real users passes the owner's values:
+//   ./gradlew :app:assembleDebug -PproUpiId=owner@okaxis -PproPriceInr=149
+// Without them the app ships the placeholder UPI ID, so the pay buttons stay hidden and only
+// the admin PIN unlocks Pro (see ProPurchaseRepository.upiConfigured).
+fun buildConfigString(value: String): String =
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+val proUpiId: String = (project.findProperty("proUpiId") as String?)
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: "SET-YOUR-UPI-ID@bank"
+
+val proPriceInr: String = (project.findProperty("proPriceInr") as String?)
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: "149"
+
 android {
     namespace = "com.handwritingtotext.aitricker"
     compileSdk = 35
@@ -20,6 +37,8 @@ android {
         targetSdk = 35
         versionCode = 23
         versionName = "0.1.0"
+        buildConfigField("String", "PRO_UPI_ID", buildConfigString(proUpiId))
+        buildConfigField("String", "PRO_PRICE_INR", buildConfigString(proPriceInr))
         if (abiFilter != null) {
             ndk { abiFilters += abiFilter }
         }
@@ -27,6 +46,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {

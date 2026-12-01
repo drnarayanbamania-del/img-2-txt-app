@@ -131,6 +131,22 @@ class ProPurchaseRepositoryTest {
         assertTrue(repository.upiLink().startsWith("upi://pay?pa=owner%40okaxis&"))
     }
 
+    @Test
+    fun thePaymentLinkCarriesTheConfiguredBuildPrice() {
+        val priced = ProPurchaseRepository(store = store, upiId = "owner@okaxis", priceInRupees = "299")
+
+        assertEquals("299", priced.priceInRupees)
+        assertTrue(priced.upiLink(), priced.upiLink().contains("&am=299"))
+    }
+
+    @Test
+    fun thePriceDefaultsToTheAppsPlaceholder() {
+        val unpriced = ProPurchaseRepository(store = store)
+
+        assertEquals(ProPurchaseRepository.DEFAULT_PRICE_INR, unpriced.priceInRupees)
+        assertTrue(unpriced.upiLink(), unpriced.upiLink().contains("&am=${ProPurchaseRepository.DEFAULT_PRICE_INR}"))
+    }
+
     private class FakeProStore : ProStore {
 
         var storedPlan: Plan = Plan.FREE

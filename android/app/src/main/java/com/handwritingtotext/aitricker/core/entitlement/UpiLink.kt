@@ -7,15 +7,13 @@ package com.handwritingtotext.aitricker.core.entitlement
 object UpiLink {
 
     /**
-     * Placeholder one-time price in rupees. The owner confirms the real price, and this is the
-     * single place to change it.
+     * [amountInRupees] comes from the build (`-PproPriceInr=` via `BuildConfig.PRO_PRICE_INR`);
+     * null leaves the amount out, so the UPI app asks the payer for it.
      */
-    const val PRO_PRICE_INR = "149"
-
     fun build(
         upiId: String,
         payeeName: String,
-        amountInRupees: String? = PRO_PRICE_INR,
+        amountInRupees: String? = null,
         note: String? = "BAMANIA'S WRITING TO TEXT Pro",
     ): String {
         require(upiId.isNotBlank()) { "A UPI ID is needed to build a payment link." }

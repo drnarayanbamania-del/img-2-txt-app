@@ -57,8 +57,9 @@ Implemented, matching the released app's data model:
   (`SharedPreferencesProStore`), and the admin PIN (`ProPurchaseRepository.ADMIN_PIN`, the
   same `141279` the distributed build uses) unlocks Pro on that phone; `ProPolicy` holds the
   limits (free: 5 pages per batch and single-scan PDF; Pro: 20 pages and folder PDF). The
-  UPI ID and price are placeholders until the owner sets them, and the pay buttons hide while
-  the UPI ID is unset;
+  UPI ID and price come from the build (`-PproUpiId=…`, `-PproPriceInr=…`, which land in
+  `BuildConfig.PRO_UPI_ID` / `PRO_PRICE_INR`); without them the build ships the placeholder
+  `SET-YOUR-UPI-ID@bank` and the pay buttons stay hidden, so only the admin PIN unlocks Pro;
 - on-device translation via ML Kit (`com.google.mlkit:translate`): 25 languages in a
   picker, the language pair's model downloads once (about 30 MB, needs internet that once)
   and translates offline afterwards, with copy/share of the result;
@@ -79,8 +80,8 @@ checked — the PIN is the confirmation.
 
 ## Building
 
-Requires JDK 17 and Android SDK 35 (Android Studio Ladybug or newer). No backend host, no
-Firebase config and no build property are needed.
+Requires JDK 17 and Android SDK 35 (Android Studio Ladybug or newer). No backend host and no
+Firebase config are needed, and the build works with no properties at all.
 
 ```bash
 ./gradlew assembleDebug
@@ -92,12 +93,23 @@ Firebase config and no build property are needed.
 `-PabiFilter` filters `ndk.abiFilters`; without it nothing is filtered. It also replaces
 `app/build/outputs/apk/debug/app-debug.apk`, so copy each variant out if you need both.
 
+A build that should actually sell Pro passes the owner's values, which become
+`BuildConfig.PRO_UPI_ID` / `BuildConfig.PRO_PRICE_INR`:
+
+```bash
+./gradlew assembleDebug -PproUpiId=owner@okaxis -PproPriceInr=149
+```
+
+Both are optional. Without `-PproUpiId` the placeholder `SET-YOUR-UPI-ID@bank` is compiled in
+and `ProPurchaseRepository.upiConfigured` is false, so the Pro card hides the UPI buttons and
+only the admin PIN unlocks Pro. `-PproPriceInr` defaults to `149`.
+
 The Gradle wrapper is committed (`gradlew`, `gradlew.bat`, `gradle/wrapper/`), pinned to
 Gradle 8.9 — the minimum for AGP 8.7.3. On Windows use `gradlew.bat assembleDebug`.
 
 ## Tests
 
-`./gradlew testDebugUnitTest` runs 143 unit tests. The OCR engine itself is behind
+`./gradlew testDebugUnitTest` runs 180 unit tests. The OCR engine itself is behind
 `OcrEngine`, so everything above it (repositories, batch) is tested with fakes; the merge
 rule, the word-level gap filling, the Devanagari repair, the row/column layout, the rotation
 choice and the recogniser-to-page mapping have their own pure JVM tests in

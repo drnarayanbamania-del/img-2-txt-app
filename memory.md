@@ -76,6 +76,30 @@ The shipped OCR is ML Kit text recognition plus Gemini calls straight from the a
 
 ## Change log
 
+### 2026-12-01 — Pro UPI ID and price come from the build
+
+The Pro card never showed a pay button because the UPI ID was the placeholder compiled into
+`ProPurchaseRepository`. Both values are now Gradle properties compiled into `BuildConfig`:
+
+- `app/build.gradle.kts`: `-PproUpiId=` → `BuildConfig.PRO_UPI_ID`, `-PproPriceInr=` →
+  `BuildConfig.PRO_PRICE_INR`; missing/blank falls back to `SET-YOUR-UPI-ID@bank` and `149`.
+  Values are escaped into Kotlin string literals, and `buildFeatures.buildConfig = true` is set
+  explicitly. `BuildConfig` lives in the **namespace** (`com.handwritingtotext.aitricker`), not
+  the applicationId — importing `com.handwritingtotext.BuildConfig` does not resolve.
+- `AppContainer` passes both into `ProPurchaseRepository`, which gained
+  `priceInRupees` (`DEFAULT_PRICE_INR = "149"`) and hands it to `UpiLink.build`; `UpiLink` no
+  longer owns the price (`amountInRupees` defaults to null = let the UPI app ask) and
+  `UpiLink.PRO_PRICE_INR` is gone. `HomeScreen`/`ProCard` take the price as `proPriceInr`
+  instead of reading a constant.
+
+Verified: `:app:testDebugUnitTest` → **180 tests, 0 failures** with no properties (defaults
+`SET-YOUR-UPI-ID@bank` / `149` in the generated `BuildConfig.java`) and again with
+`-PproUpiId=owner@okaxis -PproPriceInr=299.50` (`299.50` / `owner@okaxis` in `BuildConfig.java`),
+so `ProConfigTest` passes for both shapes. Defaults were regenerated afterwards so the
+workspace is back to the placeholder build. Not verified on a device: nothing changed in the
+UI logic, so the earlier device checks (Get Pro card, I have paid persistence, wrong PIN,
+141279 → 20-page limit) still have to be run when a phone is attached.
+
 ### 2026-12-01 — Pro unlock without Play Billing
 
 The sideloaded build could not sell anything: Play Billing 7.1.1 needs a Play install, so the

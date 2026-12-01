@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
                     proUpiId = container.proRepository.upiId,
                     proUpiLink = container.proRepository.upiLink(),
                     proUpiConfigured = container.proRepository.upiConfigured,
+                    proPriceInr = container.proRepository.priceInRupees,
                 )
             }
         }

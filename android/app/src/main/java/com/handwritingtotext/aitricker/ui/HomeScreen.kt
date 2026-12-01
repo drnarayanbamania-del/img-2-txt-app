@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.dp
 import com.handwritingtotext.aitricker.R
 import com.handwritingtotext.aitricker.core.entitlement.Plan
 import com.handwritingtotext.aitricker.core.entitlement.ProPolicy
-import com.handwritingtotext.aitricker.core.entitlement.UpiLink
 import com.handwritingtotext.aitricker.core.image.CameraCapture
 import com.handwritingtotext.aitricker.core.share.Sharing
 import com.handwritingtotext.aitricker.core.translate.TranslationLanguages
@@ -88,6 +87,7 @@ fun HomeScreen(
     proUpiId: String,
     proUpiLink: String,
     proUpiConfigured: Boolean,
+    proPriceInr: String,
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -197,6 +197,7 @@ fun HomeScreen(
                         upiId = proUpiId,
                         upiLink = proUpiLink,
                         upiConfigured = proUpiConfigured,
+                        priceInRupees = proPriceInr,
                         onClose = onClosePro,
                         onReportPayment = onReportPayment,
                         onUnlock = onUnlock,
@@ -655,6 +656,7 @@ private fun ProCard(
     upiId: String,
     upiLink: String,
     upiConfigured: Boolean,
+    priceInRupees: String,
     onClose: () -> Unit,
     onReportPayment: () -> Unit,
     onUnlock: (String) -> Unit,
@@ -688,7 +690,7 @@ private fun ProCard(
                 )
                 if (upiConfigured) {
                     Text(
-                        text = stringResource(R.string.note_pro_price, UpiLink.PRO_PRICE_INR),
+                        text = stringResource(R.string.note_pro_price, priceInRupees),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Row(

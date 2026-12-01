@@ -23,7 +23,8 @@ enum class UnlockResult { UNLOCKED, ALREADY_PRO, WRONG_PIN }
  * Play Billing needs a Play install, so it cannot sell anything to a phone that installed the
  * APK from the download page. Instead:
  *
- * 1. the buyer pays the owner over UPI (the app shows the UPI ID and can open a UPI app),
+ * 1. the buyer pays the owner over UPI (the app shows the UPI ID and can open a UPI app);
+ *    the ID and the price come from the build (`-PproUpiId`, `-PproPriceInr`),
  * 2. "I have paid" records that claim on this phone and keeps showing it after a restart,
  * 3. whoever knows the admin PIN types it, which unlocks Pro on this phone for good.
  *
@@ -34,6 +35,8 @@ class ProPurchaseRepository(
     private val clock: () -> Long = System::currentTimeMillis,
     val upiId: String = PLACEHOLDER_UPI_ID,
     val payeeName: String = PAYEE_NAME,
+    /** Rupees shown on the card and put in the UPI link; a published build sets it. */
+    val priceInRupees: String = DEFAULT_PRICE_INR,
     private val adminPin: String = ADMIN_PIN,
 ) {
 
@@ -47,7 +50,11 @@ class ProPurchaseRepository(
         get() = upiId != PLACEHOLDER_UPI_ID && upiId.contains('@') && upiId.length > 3
 
     /** The link a UPI app can open, with the price filled in. */
-    fun upiLink(): String = UpiLink.build(upiId = upiId, payeeName = payeeName)
+    fun upiLink(): String = UpiLink.build(
+        upiId = upiId,
+        payeeName = payeeName,
+        amountInRupees = priceInRupees,
+    )
 
     /** Records "I have paid" on this phone. A second tap keeps the first timestamp. */
     fun reportPayment(): ProState {
@@ -78,8 +85,11 @@ class ProPurchaseRepository(
         /** The owner's admin PIN; the distributed build reads the same one. */
         const val ADMIN_PIN = "141279"
 
-        /** Replaced by the owner's real UPI ID before a build is published. */
+        /** Replaced by `-PproUpiId=` in a build that is meant to sell Pro. */
         const val PLACEHOLDER_UPI_ID = "SET-YOUR-UPI-ID@bank"
+
+        /** Replaced by `-PproPriceInr=` in a build that is meant to sell Pro. */
+        const val DEFAULT_PRICE_INR = "149"
 
         const val PAYEE_NAME = "BAMANIA'S WRITING TO TEXT"
     }
