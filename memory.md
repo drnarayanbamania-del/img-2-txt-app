@@ -196,6 +196,19 @@ hash matched.
 `isConfident`/`FALLBACK_ROTATIONS`/`CONFIDENT_MIN_RATIO`, re-downloaded hash matched, notes
 updated to describe the fast path.
 
+### 2026-12-01 — golden page test for paragraph + table together
+
+`GoldenPageTest` composes one whole page exactly as `MlKitOcrEngine` would receive it — two
+`RecognizedBlock`s per recogniser, lines with boxes and elements — through `OcrPageMapper` and
+`PageComposer`, and asserts the saved string. The page has two Hindi paragraphs, a 2-column
+table (`Item | Qty`, `Pen | 3`, `Book | 1`) and an English paragraph, all on a 24 px line
+height, so the paragraph threshold is 19.2 px. The table's rows sit 44 px apart — more than
+the threshold — which pins down the rule that a multi-cell row never gets a blank line, while
+the gap between the Hindi paragraphs (110 px) does produce one. Nothing is stubbed, so the
+merger, the `fillGaps` word folding, `DevanagariText.normalize` and the layout are all
+exercised in one assertion. `:app:testDebugUnitTest` -> **143 tests, 0 failures**. README
+updated; no code changed, so the published APK asset was left as it was.
+
 ### 2026-12-01 — paragraph breaks in the saved layout
 
 `LayoutFormatter` produced rows and `" | "` cells but every break was a single `\n`, so a
