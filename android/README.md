@@ -85,20 +85,26 @@ Gradle 8.9 — the minimum for AGP 8.7.3. On Windows use `gradlew.bat assembleDe
 
 ## Tests
 
-`./gradlew testDebugUnitTest` runs 122 unit tests. The OCR engine itself is behind
+`./gradlew testDebugUnitTest` runs 129 unit tests. The OCR engine itself is behind
 `OcrEngine`, so everything above it (repositories, batch) is tested with fakes; the merge
-rule, the word-level gap filling, the Devanagari repair, the row/column layout and the
-rotation choice have their own pure JVM tests in `ScriptMergerTest`, `DevanagariTextTest`,
-`LayoutFormatterTest` and `RotationPolicyTest`.
+rule, the word-level gap filling, the Devanagari repair, the row/column layout, the rotation
+choice and the recogniser-to-page mapping have their own pure JVM tests in
+`ScriptMergerTest`, `DevanagariTextTest`, `LayoutFormatterTest`, `RotationPolicyTest` and
+`OcrPageMapperTest`.
 
 `MergedScanPipelineTest` closes the gap between those pieces and the database: its reader
 (`MergingOcrEngine`) is handed a page as ML Kit describes it — lines and words with boxes,
 Hindi and English mixed — and composes it with `PageComposer`, the same object
 `MlKitOcrEngine` calls, so the merge, the trim and the language hint are one implementation
 and the assertions are on the text `ScanRepository` and `BatchRepository` actually save,
-together with the stored title, counts, language hint and per-page detection. Only the
-`Text`-to-`OcrPage` mapping (lines and elements into boxes) stays inside the engine, because
-it needs ML Kit objects that cannot exist in a unit test.
+together with the stored title, counts, language hint and per-page detection.
+
+What ML Kit returns is turned into `OcrPage` by `OcrPageMapper`, a pure function over
+`RecognizedBlock`/`RecognizedLine`/`RecognizedElement`/`TextBox`. `OcrPageMapperTest` feeds it
+hand-written blocks and elements (mixed Hindi+English, missing boxes, several blocks), asserts
+the lines and words it produces, and runs one mapped fake page through `PageComposer` — so the
+engine's last step is covered too; `MlKitOcrEngine` only copies the ML Kit objects' fields
+into those plain types.
 
 ## Publishing a scanning build (GitHub Actions)
 

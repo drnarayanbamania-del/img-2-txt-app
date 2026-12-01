@@ -2,6 +2,7 @@ package com.handwritingtotext.aitricker.core.ocr
 
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.graphics.Rect
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
@@ -97,30 +98,32 @@ class MlKitOcrEngine : OcrEngine {
             ?: TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
                 .also { devanagariRecognizer = it }
 
+    /**
+     * Copies ML Kit's objects into plain data; [OcrPageMapper] does the actual mapping, so the
+     * shapes that reach the merger are the same ones the unit tests describe.
+     */
     private fun Text?.toPage(): OcrPage =
-        OcrPage(
-            lines = this?.textBlocks.orEmpty().flatMap { block ->
-                block.lines.map { line ->
-                    val box = line.boundingBox
-                    OcrLine(
-                        text = line.text,
-                        top = box?.top ?: 0,
-                        left = box?.left ?: 0,
-                        bottom = box?.bottom ?: 0,
-                        right = box?.right ?: 0,
-                        // Word boxes let a mostly-Hindi line be completed with the English
-                        // words only the Latin model could read.
-                        words = line.elements.map { element ->
-                            OcrWord(
-                                text = element.text,
-                                left = element.boundingBox?.left ?: 0,
-                                right = element.boundingBox?.right ?: 0,
-                            )
-                        },
-                    )
-                }
+        OcrPageMapper.toPage(
+            this?.textBlocks?.map { block ->
+                RecognizedBlock(
+                    lines = block.lines.map { line ->
+                        RecognizedLine(
+                            text = line.text,
+                            box = line.boundingBox?.toTextBox(),
+                            elements = line.elements.map { element ->
+                                RecognizedElement(
+                                    text = element.text,
+                                    box = element.boundingBox?.toTextBox(),
+                                )
+                            },
+                        )
+                    },
+                )
             },
         )
+
+    private fun Rect.toTextBox(): TextBox =
+        TextBox(left = left, top = top, right = right, bottom = bottom)
 
     private companion object {
         const val READ_TIMEOUT_MILLIS = 60_000L

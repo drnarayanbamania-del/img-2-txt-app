@@ -196,6 +196,23 @@ hash matched.
 `isConfident`/`FALLBACK_ROTATIONS`/`CONFIDENT_MIN_RATIO`, re-downloaded hash matched, notes
 updated to describe the fast path.
 
+### 2026-12-01 — the recogniser-to-page mapping is a pure, tested function
+
+Last untested step gone: the engine's own `Text`/`elements` → `OcrPage` conversion needed ML Kit
+objects, so no unit test reached it. It is now `core/ocr/OcrPageMapper.toPage(blocks)` over plain
+`RecognizedBlock`/`RecognizedLine`/`RecognizedElement`/`TextBox` data; a missing line or element
+box still becomes a zero-sized box at (0, 0), which the merger already treats as "no geometry".
+`MlKitOcrEngine.toPage` only copies ML Kit's fields into those types (`Rect.toTextBox`), keeping
+`readPage` → `PageComposer` unchanged.
+
+`test/.../core/ocr/OcrPageMapperTest` (7 cases, no Robolectric): line text and box survive;
+elements become the line's words with their left/right in order; blocks and lines are flattened
+in order; a box-less line/element gets no geometry and keeps its text; null/empty blocks are an
+empty page; and one fake mixed page (Latin `कुल 500 rupees`, Devanagari `कुल`) mapped then
+composed by `PageComposer` saves `कुल 500 rupees` with the `hi` hint. `:app:testDebugUnitTest` →
+**129 tests, 0 failures**. APK rebuilt and the `debug-2026-11-30-ondevice` asset replaced
+(sha256 `0c0fd6b4a9f6b7c187f613c2c3295482083330495215f4038940e64c24be6f4e`).
+
 ### 2026-11-30 — pipeline test for the saved text (no production change)
 
 `ScriptMerger`/`DevanagariText` were tested on their own and the repositories with a fake that
