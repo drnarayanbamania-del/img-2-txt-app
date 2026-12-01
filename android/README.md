@@ -91,9 +91,10 @@ rule, the word-level gap filling, the Devanagari repair, the row/column layout, 
 choice and the recogniser-to-page mapping have their own pure JVM tests in
 `ScriptMergerTest`, `DevanagariTextTest`, `LayoutFormatterTest`, `RotationPolicyTest` and
 `OcrPageMapperTest`. `GoldenPageTest` is the end-to-end one: a whole page as the recognisers
-return it (two Hindi paragraphs, a 2-column table, an English paragraph) goes through the
-mapper and `PageComposer`, and the composed text is asserted exactly, so the paragraph and
-table rules are checked together.
+return it (two Hindi paragraphs — one with a line only the Latin model read half of — a
+2-column table and an English paragraph) goes through the mapper and `PageComposer`, and the
+composed text is asserted exactly, so the paragraph, table and English-word folding rules are
+checked together.
 
 Three robustness rules sit in those pure pieces: a tilted reading only replaces the upright one
 when it finds at least 8 more readable characters and 20% more again (a sideways pass that

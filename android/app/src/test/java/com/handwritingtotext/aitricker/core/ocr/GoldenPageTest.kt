@@ -18,6 +18,22 @@ class GoldenPageTest {
     fun aMixedPageWithATableComposesToTheTextTheAppSaves() {
         val latin = OcrPageMapper.toPage(
             listOf(
+                // The line the Devanagari model read only half of: it sits exactly on the
+                // Hindi line at top = 160, so the merger must fold "500 rupees" into it.
+                RecognizedBlock(
+                    listOf(
+                        line(
+                            "500 rupees",
+                            top = 160,
+                            left = 140,
+                            right = 400,
+                            elements = arrayOf(
+                                element("500", left = 140, right = 190),
+                                element("rupees", left = 200, right = 300),
+                            ),
+                        ),
+                    ),
+                ),
                 // One row per pair of cell lines, 44 px apart: a gap well over the 19.2 px
                 // paragraph threshold, which the table must not turn into blank lines.
                 RecognizedBlock(
@@ -56,6 +72,11 @@ class GoldenPageTest {
                     listOf(
                         line("पहला पैराग्राफ यहाँ से शुरू होता है।", top = 100),
                         line("इसकी दूसरी पंक्ति है।", top = 130),
+                        line(
+                            "कुल",
+                            top = 160,
+                            elements = arrayOf(element("कुल", left = 40, right = 110)),
+                        ),
                     ),
                 ),
                 RecognizedBlock(
@@ -73,6 +94,7 @@ class GoldenPageTest {
             """
             पहला पैराग्राफ यहाँ से शुरू होता है।
             इसकी दूसरी पंक्ति है।
+            कुल 500 rupees
 
             दूसरा पैराग्राफ अंत में है।
             यह भी दो पंक्तियों का है।

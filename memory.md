@@ -204,9 +204,11 @@ updated to describe the fast path.
 table (`Item | Qty`, `Pen | 3`, `Book | 1`) and an English paragraph, all on a 24 px line
 height, so the paragraph threshold is 19.2 px. The table's rows sit 44 px apart — more than
 the threshold — which pins down the rule that a multi-cell row never gets a blank line, while
-the gap between the Hindi paragraphs (110 px) does produce one. Nothing is stubbed, so the
-merger, the `fillGaps` word folding, `DevanagariText.normalize` and the layout are all
-exercised in one assertion. `:app:testDebugUnitTest` -> **143 tests, 0 failures**. README
+the gap between the Hindi paragraphs (110 px) does produce one. One Hindi line (`कुल`) shares
+its box with a Latin line that only the Latin model read (`500 rupees`), so the merger's
+`fillGaps` folding runs for real: the saved line is `कुल 500 rupees`, and the Latin copy is
+dropped instead of printed twice. Nothing is stubbed, so the merger, `fillGaps`,
+`DevanagariText.normalize` and the layout are all exercised in one assertion. `:app:testDebugUnitTest` -> **143 tests, 0 failures**. README
 updated; no code changed, so the published APK asset was left as it was.
 
 ### 2026-12-01 — paragraph breaks in the saved layout
