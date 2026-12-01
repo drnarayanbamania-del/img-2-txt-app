@@ -284,7 +284,7 @@ class ScriptMergerTest {
             devanagari = page(line("\u0915 \u093e \u092e", top = 10)),
         )
 
-        assertEquals("\u0915\u093e \u092e", merged)
+        assertEquals("\u0915\u093e\u092e", merged)
     }
 
     @Test

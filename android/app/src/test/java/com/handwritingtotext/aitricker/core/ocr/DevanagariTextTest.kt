@@ -4,23 +4,49 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The Devanagari tidy-up: matras back on their consonant, nothing else changed. */
+/** The Devanagari tidy-up: split matras and split letters rejoined, real words untouched. */
 class DevanagariTextTest {
 
     @Test
     fun aSpaceBeforeAMatraIsRemoved() {
-        // The matra joins the consonant it belongs to; the space between two separate
-        // letters is left alone, because those may be two words.
-        assertEquals("का म", DevanagariText.normalize("क ा म"))
-        assertEquals("काम", DevanagariText.normalize("का म").replace("का म", "काम"))
-        assertEquals("रु पये", DevanagariText.normalize("रु पये"))
-        assertEquals("हि न् दी", DevanagariText.normalize("हि न ् दी"))
+        assertEquals("का", DevanagariText.normalize("क ा"))
+        assertEquals("रुपये", DevanagariText.normalize("रु प य े"))
+        assertEquals("हिन्दी", DevanagariText.normalize("हि न ् दी"))
     }
 
     @Test
     fun aViramaIsJoinedToItsConsonant() {
         assertEquals("नमस् ते", DevanagariText.normalize("नमस ् ते"))
-        assertEquals("क र् म", DevanagariText.normalize("क र ् म"))
+        assertEquals("कर्म", DevanagariText.normalize("क र ् म"))
+    }
+
+    @Test
+    fun aWordSplitIntoEveryLetterIsRejoined() {
+        assertEquals("काम", DevanagariText.normalize("क ा म"))
+        assertEquals("नमस्ते", DevanagariText.normalize("न म स ् त े"))
+        assertEquals("रुपये", DevanagariText.normalize("र ु प य े"))
+    }
+
+    @Test
+    fun realWordsAreNeverMerged() {
+        // "हम" and "ने" are two letters each: a real boundary, so nothing is joined.
+        assertEquals("हम ने कहा", DevanagariText.normalize("हम ने कहा"))
+        assertEquals("मेरा नाम राम है", DevanagariText.normalize("मेरा नाम राम है"))
+        assertEquals("काम पूरा करो", DevanagariText.normalize("काम  पूरा   करो"))
+    }
+
+    @Test
+    fun aLineWithOneRealWordIsLeftAlone() {
+        // Mixed split and real text: the rule stays off so nothing can be merged wrongly.
+        assertEquals("का म आज", DevanagariText.normalize("क ा म आज"))
+    }
+
+    @Test
+    fun aListOfSeparatedLettersIsNotJoined() {
+        assertEquals("क, ख, ग", DevanagariText.normalize("क,  ख,  ग"))
+        // Bare consonants, none of them half a syllable: a written list, left as it is.
+        assertEquals("क ख ग", DevanagariText.normalize("क ख ग"))
+        assertEquals("कु ल: 500", DevanagariText.normalize("क ु ल: 500"))
     }
 
     @Test
@@ -30,8 +56,8 @@ class DevanagariTextTest {
 
     @Test
     fun aMixedLineKeepsBothScripts() {
-        assertEquals("Total कु ल 500", DevanagariText.normalize("Total क ु ल 500"))
-        assertEquals("Invoice नं ब र 42", DevanagariText.normalize("Invoice  नं  ब र  42"))
+        assertEquals("Total कुल 500", DevanagariText.normalize("Total क ु ल 500"))
+        assertEquals("Invoice नंबर 42", DevanagariText.normalize("Invoice नं ब र 42"))
     }
 
     @Test
@@ -44,6 +70,7 @@ class DevanagariTextTest {
     fun lineBreaksSurviveAsSingleBreaks() {
         assertEquals("पहला\nदूसरा", DevanagariText.normalize("पहला\n\nदूसरा"))
         assertEquals("one\ntwo", DevanagariText.normalize("one \ntwo"))
+        assertEquals("काम\nकाम", DevanagariText.normalize("क ा म\nक ा म"))
     }
 
     @Test

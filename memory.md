@@ -207,11 +207,17 @@ Two accuracy gaps in the on-device path, both pure Kotlin and unit-tested:
   words are folded into the Hindi line in x order where it has a gap; a word the Hindi line
   already covers (30% box overlap of the shorter word) is skipped, so a fully-read line is
   not duplicated, and a Hindi word the Latin model read as Latin junk is not added back.
-- `DevanagariText.normalize`: a matra/virama/nukta the recogniser split off its consonant
-  (`क ा म`, `नमस ् ते`) is joined back, whitespace runs collapse, line breaks stay single.
-  It deliberately does **not** join two separate letters (`का म` stays as recognised) — the
-  recogniser's own word boundaries are not second-guessed. Applied to every line on the way
-  out of `ScriptMerger.mergeLines`, so `|` layout keeps the repaired text.
+- `DevanagariText.normalize`, two passes: first every matra/virama/nukta/joiner is put back
+  on the character before it (`क ा म` → `का म`); then a line whose letters were all split
+  apart is rejoined (`का म` → `काम`). The second pass is deliberately narrow — it only runs
+  when **every** Devanagari token on the line is one letter plus marks (real Hindi words are
+  two or more letters) **and** at least one token ends in a matra/virama (a bare-consonant
+  line like `क ख ग`, or `क, ख, ग`, is a written list and stays). So `हम ने कहा`,
+  `मेरा नाम राम है`, `क ख ग` and `क, ख, ग` are untouched, while `क ा म` → `काम`,
+  `न म स ् त े` → `नमस्ते`, `र ु प य े` → `रुपये`. A line with a mix (e.g. `क ा म आज`) keeps
+  its spaces on purpose. Whitespace runs collapse, blank lines drop, line breaks stay single.
+  Applied to every line on the way out of `ScriptMerger.mergeLines`, so `|` layout keeps the
+  repaired text.
 - `ScriptMerger.fillGaps` skips a Latin word whose element has no bounding box
   (`right <= left`, which is how ML Kit reports left/right 0). Such a word cannot be placed,
   and sorting it by `left` used to put it at the start of the line — `Stray Total 500 कुल`
@@ -219,14 +225,14 @@ Two accuracy gaps in the on-device path, both pure Kotlin and unit-tested:
 - `MlKitOcrEngine.toPage` fills `words` from `line.elements`; nothing else in the engine
   changed.
 
-Verified: `:app:testDebugUnitTest` → **112 tests, 0 failures** (new: 7 merge/fill cases and
-9 `DevanagariTextTest` cases; two first-run failures were wrong expectations in the tests —
+Verified: `:app:testDebugUnitTest` → **116 tests, 0 failures** (new: 7 merge/fill cases and
+15 `DevanagariTextTest` cases; first-run failures were wrong expectations in the tests —
 matra joining does not merge two letters, and a merge that keeps less than half the longer
 single result still falls back, as the released app's guard demands). The box-less-word case
 fails without the skip, so it guards the fix rather than describing existing behaviour. APK
 rebuilt (46,519,518 B, sha256
-`11445e022060764fd90fd54ec1ee93aef21a98d6b9c0f9c76cb93f550896b3b2`, replacing
-`be932ddb…`) and the `debug-2026-11-30-ondevice` asset replaced again; the re-download
+`2b50a68aba62af05d0a122b769d46e28018d34829ad805cdba61bc08d4a42196`, replacing
+`11445e02…`) and the `debug-2026-11-30-ondevice` asset replaced again; the re-download
 matched. A plain GitHub download URL can briefly serve the previous bytes from an edge cache
 — append a query string when checking a just-replaced asset. Not verifiable here: whether
 real mixed pages now keep their English words (no device, no photos).

@@ -27,9 +27,11 @@ Implemented, matching the released app's data model:
   model with its English words missing, the Latin model's words are folded into the gaps of
   that line by their boxes (`ScriptMerger.fillGaps`), so "Total 500 कुल" survives instead of
   losing one side; words the Hindi line already covers are not added twice;
-- Devanagari output is repaired: a matra or virama that the model split off its consonant
-  ("क ा म") is put back (`DevanagariText`), spaces are collapsed, and nothing else in the
-  text is rewritten;
+- Devanagari output is repaired (`DevanagariText`): a matra or virama the model split off
+  its consonant is put back, and a word the model split into separate letters ("क ा म") is
+  rejoined — but only when **every** Devanagari token on that line is a single letter and at
+  least one ends in a matra/virama, so real words ("हम ने कहा") and lists ("क ख ग",
+  "क, ख, ग") are left exactly as recognised;
 - a photo taken at any angle still works, without slowing every page: the page is read
   upright first and kept when that reading is confident (enough letters/marks, mostly text);
   only a weak upright reading tries 90°, 180° and 270°, and the best of those wins
@@ -83,7 +85,7 @@ Gradle 8.9 — the minimum for AGP 8.7.3. On Windows use `gradlew.bat assembleDe
 
 ## Tests
 
-`./gradlew testDebugUnitTest` runs 112 unit tests. The OCR engine itself is behind
+`./gradlew testDebugUnitTest` runs 116 unit tests. The OCR engine itself is behind
 `OcrEngine`, so everything above it (repositories, batch) is tested with fakes; the merge
 rule, the word-level gap filling, the Devanagari repair, the row/column layout and the
 rotation choice have their own pure JVM tests in `ScriptMergerTest`, `DevanagariTextTest`,
