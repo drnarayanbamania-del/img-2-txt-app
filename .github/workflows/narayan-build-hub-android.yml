@@ -1,0 +1,25 @@
+name: Build Android with Narayan Build Hub
+
+on:
+  workflow_dispatch:
+    inputs:
+      build-target:
+        description: "Choose Android build output"
+        required: true
+        type: choice
+        options:
+          - debug-apk
+          - release-apk
+          - release-aab
+        default: debug-apk
+
+permissions:
+  contents: read
+
+jobs:
+  android-build:
+    uses: drnarayanbamania-del/Narayan-Build-Hub/.github/workflows/android-build.yml@main
+    with:
+      project-path: android
+      build-target: ${{ inputs.build-target }}
+      java-version: "17"
