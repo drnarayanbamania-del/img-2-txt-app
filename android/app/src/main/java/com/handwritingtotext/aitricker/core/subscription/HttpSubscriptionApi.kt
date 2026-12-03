@@ -68,7 +68,11 @@ class HttpSubscriptionApi(
     }
 
     private fun parse(json: JsonObject): SubscriptionSnapshot {
-        val pending = json.getAsJsonObject("pendingClaim")
+        // The API intentionally returns pendingClaim: null when there is no pending payment.
+        // Only read it as an object when the JSON value is actually an object.
+        val pending = json.get("pendingClaim")
+            ?.takeIf { it.isJsonObject }
+            ?.asJsonObject
         return SubscriptionSnapshot(
             status = json.string("status") ?: "none",
             startAt = json.long("startAt"),
